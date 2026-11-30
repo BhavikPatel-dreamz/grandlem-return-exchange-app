@@ -5,7 +5,7 @@ export const CHART_PALETTE = [
   "#dc2626",
   "#7c3aed",
   "#0891b2",
-  "#db2777",
+  "#181818",
   "#65a30d",
   "#ea580c",
   "#4f46e5",

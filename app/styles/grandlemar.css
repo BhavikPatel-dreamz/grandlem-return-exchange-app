@@ -1,9 +1,9 @@
 /* Grand Le Mar app surface. */
 :root {
-  --returbo-pink: #de4066;
-  --returbo-pink-hover: #c93256;
-  --returbo-pink-light: #fdf2f4;
-  --returbo-pink-border: #fbcfe8;
+  --returbo-pink: #181818;
+  --returbo-pink-hover: #303030;
+  --returbo-pink-light: #f3f4f6;
+  --returbo-pink-border: #e5e7eb;
   --returbo-bg: #f6f6f7;
   --returbo-card-bg: #ffffff;
   --returbo-border: #e5e7eb;
@@ -327,7 +327,7 @@ s-page {
 }
 
 .returbo-btn-pink-outline:hover {
-  background-color: #fff1f2;
+  background-color: #f3f4f6;
   border-color: var(--returbo-pink-hover);
   color: var(--returbo-pink-hover);
   box-shadow: 0 1px 3px rgba(225, 29, 72, 0.18);
@@ -409,15 +409,15 @@ s-page {
 /* App Bridge button theming */
 s-button[variant="primary"],
 s-button:not([variant="tertiary"]):not([variant="secondary"]) {
-  --s-color-bg-primary: #de4066;
-  --s-color-border-primary: #de4066;
+  --s-color-bg-primary: #181818;
+  --s-color-border-primary: #181818;
   --s-color-text-primary: #ffffff;
 }
 
 s-button[variant="primary"]::part(button),
 s-button:not([variant="tertiary"]):not([variant="secondary"])::part(button) {
-  background-color: #de4066 !important;
-  border-color: #de4066 !important;
+  background-color: #181818 !important;
+  border-color: #181818 !important;
   color: #ffffff !important;
   border-radius: 7px !important;
   font-weight: 600 !important;
@@ -426,8 +426,8 @@ s-button:not([variant="tertiary"]):not([variant="secondary"])::part(button) {
 
 s-button[variant="primary"]:hover::part(button),
 s-button:not([variant="tertiary"]):not([variant="secondary"]):hover::part(button) {
-  background-color: #c93256 !important;
-  border-color: #c93256 !important;
+  background-color: #303030 !important;
+  border-color: #303030 !important;
 }
 
 s-button[variant="tertiary"]::part(button),
@@ -634,7 +634,7 @@ s-button[variant="secondary"]::part(button) {
 
 .returbo-preview-swatch-primary { background: var(--returbo-pink); border-color: var(--returbo-pink); }
 .returbo-preview-swatch-dark { background: #121212; border-color: #121212; }
-.returbo-preview-swatch-soft { background: #fff7f8; }
+.returbo-preview-swatch-soft { background: #f3f4f6; }
 .returbo-palette-actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 5px; }
 .returbo-palette-actions button { padding: 7px 10px; border: 1px solid #d8dde4; border-radius: 5px; color: #344054; background: #fff; font-size: 10px; }
 .returbo-palette-actions button:disabled { color: #b7bec9; background: #f5f6f7; }
@@ -650,7 +650,7 @@ s-button[variant="secondary"]::part(button) {
 .returbo-preview-eyebrow { color: var(--returbo-text-muted); font-size: 11px; font-weight: 600; }
 .returbo-return-preview h3 { margin: 10px 0 4px; color: var(--returbo-text-primary); font-size: 14px; }
 .returbo-return-preview p { margin: 0 0 13px; color: var(--returbo-text-muted); font-size: 8px; }
-.returbo-preview-deadline { margin-bottom: 9px; padding: 9px; color: #273347; background: #fde5eb; border: 1px solid #f19bb1; border-radius: 7px; font-size: 9px; line-height: 1.45; }
+.returbo-preview-deadline { margin-bottom: 9px; padding: 9px; color: #273347; background: #f3f4f6; border: 1px solid #f19bb1; border-radius: 7px; font-size: 9px; line-height: 1.45; }
 .returbo-preview-deadline b { color: var(--returbo-pink); }
 
 .returbo-preview-item {
@@ -671,7 +671,7 @@ s-button[variant="secondary"]::part(button) {
 .returbo-preview-links { padding: 10px 3px; color: var(--returbo-pink); font-size: 9px; }
 .returbo-preview-submit { padding: 8px; color: #fff; background: var(--returbo-pink); border: 1px solid var(--returbo-pink); }
 .returbo-preview-colors { margin: 12px 0; font-size: 9px; }.returbo-preview-colors > div { display: flex; flex-wrap: wrap; gap: 5px; margin-top: 7px; }.returbo-preview-colors span { padding: 4px 6px; border: 1px solid #d5dae1; border-radius: 3px; font-size: 8px; }.returbo-preview-colors .active { color: var(--returbo-pink); border-color: var(--returbo-pink); }
-.returbo-preview-confirm { padding: 8px; color: var(--returbo-pink); background: #fff0f3; border: 0; }
+.returbo-preview-confirm { padding: 8px; color: var(--returbo-pink); background: #f3f4f6; border: 0; }
 
 .returbo-policy-note {
   margin-bottom: 18px;
@@ -752,7 +752,7 @@ s-button[variant="secondary"]::part(button) {
   background: none;
   border: none;
   padding: 4px 6px;
-  color: #de4066;
+  color: #181818;
   font-size: 13px;
   font-weight: 500;
   cursor: pointer;
@@ -761,7 +761,7 @@ s-button[variant="secondary"]::part(button) {
 }
 
 .returbo-policy-edit-btn:hover {
-  background-color: #fff1f4;
+  background-color: #f3f4f6;
 }
 
 .returbo-policy-text {
@@ -778,7 +778,7 @@ s-button[variant="secondary"]::part(button) {
   background: none;
   border: none;
   padding: 0;
-  color: #de4066;
+  color: #181818;
   font-size: 13px;
   font-weight: 500;
   cursor: pointer;
@@ -849,7 +849,7 @@ s-button[variant="secondary"]::part(button) {
 }
 
 .returbo-policy-save-btn {
-  background-color: #de4066;
+  background-color: #181818;
   color: #ffffff;
   border: none;
   border-radius: 6px;
@@ -988,8 +988,8 @@ s-button[variant="secondary"]::part(button) {
   gap: 6px;
   height: 36px;
   padding: 0 14px;
-  background: #de4066;
-  border: 1px solid #de4066;
+  background: #181818;
+  border: 1px solid #181818;
   border-radius: 6px;
   font-size: 13px;
   font-weight: 600;
@@ -1038,8 +1038,8 @@ s-button[variant="secondary"]::part(button) {
 
 .returbo-email-sender-input:focus {
   outline: none;
-  border-color: #de4066;
-  box-shadow: 0 0 0 1px #de4066;
+  border-color: #181818;
+  box-shadow: 0 0 0 1px #181818;
 }
 
 .returbo-email-sender-save-btn {
@@ -1098,7 +1098,7 @@ s-button[variant="secondary"]::part(button) {
   left: 0;
   right: 0;
   height: 2px;
-  background-color: #de4066;
+  background-color: #181818;
 }
 
 /* Template Item */
@@ -1180,7 +1180,7 @@ s-button[variant="secondary"]::part(button) {
   gap: 5px;
   font-size: 13px;
   font-weight: 600;
-  color: #de4066;
+  color: #181818;
   background: none;
   border: none;
   cursor: pointer;
@@ -1355,8 +1355,8 @@ s-button[variant="secondary"]::part(button) {
 
 .returbo-email-title-input:focus {
   outline: none;
-  border-color: #de4066;
-  box-shadow: 0 0 0 1px #de4066;
+  border-color: #181818;
+  box-shadow: 0 0 0 1px #181818;
 }
 
 .returbo-email-edit-actions {
@@ -1367,7 +1367,7 @@ s-button[variant="secondary"]::part(button) {
 }
 
 .returbo-email-save-btn {
-  background-color: #de4066;
+  background-color: #181818;
   color: #ffffff;
   border: none;
   border-radius: 6px;
@@ -1385,7 +1385,7 @@ s-button[variant="secondary"]::part(button) {
 .returbo-email-cancel-btn {
   background: none;
   border: none;
-  color: #de4066;
+  color: #181818;
   font-size: 13px;
   font-weight: 500;
   cursor: pointer;
@@ -1474,11 +1474,11 @@ s-button[variant="secondary"]::part(button) {
   font-family: monospace;
   font-size: 12.5px;
   font-weight: 600;
-  color: #de4066;
-  background: #fdf2f4;
+  color: #181818;
+  background: #f3f4f6;
   padding: 2px 8px;
   border-radius: 4px;
-  border: 1px solid #fbcfe8;
+  border: 1px solid #e5e7eb;
 }
 
 .returbo-keyword-desc {
@@ -1609,8 +1609,8 @@ s-button[variant="secondary"]::part(button) {
 }
 
 .returbo-pagination-page-btn.active {
-  background: #de4066;
-  border-color: #de4066;
+  background: #181818;
+  border-color: #181818;
   color: #ffffff;
   font-weight: 600;
   cursor: default;
@@ -1894,7 +1894,7 @@ s-button[variant="secondary"]::part(button) {
 }
 
 .returbo-setup-btn {
-  background: #e52b5a;
+  background: #181818;
   color: #ffffff;
   font-size: 14px;
   font-weight: 600;
@@ -1976,7 +1976,7 @@ s-button[variant="secondary"]::part(button) {
 }
 
 .returbo-order-link {
-  color: #de4066;
+  color: #181818;
   font-weight: 600;
   text-decoration: none;
 }
@@ -1993,7 +1993,7 @@ s-button[variant="secondary"]::part(button) {
 }
 
 .returbo-view-link:hover {
-  color: #de4066;
+  color: #181818;
   text-decoration: underline;
 }
 
@@ -2427,7 +2427,7 @@ s-button[variant="secondary"]::part(button) {
   color: var(--returbo-pink);
   font-weight: 500;
   text-align: center;
-  background: #fff1f2;
+  background: #f3f4f6;
 }
 
 .returbo-detail-info-table {
@@ -2559,9 +2559,9 @@ s-button[variant="secondary"]::part(button) {
 
 .returbo-status-submitted,
 .returbo-status-pending-approval {
-  background-color: #fff1f2;
-  color: #e11d48;
-  border: 1px solid #fecdd3;
+  background-color: #f3f4f6;
+  color: #181818;
+  border: 1px solid #e5e7eb;
 }
 
 .returbo-status-approved,

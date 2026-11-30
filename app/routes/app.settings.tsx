@@ -513,7 +513,7 @@ export function SettingsView() {
                     type="checkbox"
                     name="autoRefundOnInspection"
                     defaultChecked={data.settings.autoRefundOnInspection}
-                    style={{ width: 15, height: 15, accentColor: "#de4066", cursor: "pointer" }}
+                    style={{ width: 15, height: 15, accentColor: "#181818", cursor: "pointer" }}
                   />
                   <span>Auto refund on inspection</span>
                 </label>
@@ -522,7 +522,7 @@ export function SettingsView() {
                     type="checkbox"
                     name="refundShippingCost"
                     defaultChecked={data.settings.refundShippingCost}
-                    style={{ width: 15, height: 15, accentColor: "#de4066", cursor: "pointer" }}
+                    style={{ width: 15, height: 15, accentColor: "#181818", cursor: "pointer" }}
                   />
                   <span>Include shipping in refunds</span>
                 </label>
@@ -531,7 +531,7 @@ export function SettingsView() {
                     type="checkbox"
                     name="claimRequiresPhoto"
                     defaultChecked={data.settings.claimRequiresPhoto}
-                    style={{ width: 15, height: 15, accentColor: "#de4066", cursor: "pointer" }}
+                    style={{ width: 15, height: 15, accentColor: "#181818", cursor: "pointer" }}
                   />
                   <span>Require photo for complaints</span>
                 </label>
@@ -562,7 +562,7 @@ export function SettingsView() {
                 <button
                   type="submit"
                   style={{
-                    backgroundColor: "#de4066",
+                    backgroundColor: "#181818",
                     color: "#ffffff",
                     border: "none",
                     borderRadius: 6,
@@ -599,7 +599,7 @@ export function SettingsView() {
                 background: "none",
                 border: "none",
                 padding: 0,
-                color: "#de4066",
+                color: "#181818",
                 fontSize: 13,
                 fontWeight: 600,
                 cursor: "pointer",
@@ -665,7 +665,7 @@ export function SettingsView() {
                   </button>
                   <button
                     type="submit"
-                    style={{ backgroundColor: "#de4066", color: "#ffffff", border: "none", borderRadius: 6, padding: "6px 16px", fontSize: 12.5, fontWeight: 600, cursor: "pointer" }}
+                    style={{ backgroundColor: "#181818", color: "#ffffff", border: "none", borderRadius: 6, padding: "6px 16px", fontSize: 12.5, fontWeight: 600, cursor: "pointer" }}
                   >
                     Save extension
                   </button>
@@ -879,7 +879,7 @@ export function SettingsView() {
             <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(280px, 1fr))", gap: 16, marginBottom: 20 }}>
               <div>
                 <label htmlFor="shippyproApiKey" style={{ display: "block", fontSize: 12.5, fontWeight: 600, color: "#374151", marginBottom: 6 }}>
-                  ShippyPro API key <span style={{ color: "#de4066" }}>*</span>
+                  ShippyPro API key <span style={{ color: "#181818" }}>*</span>
                 </label>
                 <input
                   key={data.shippypro.maskedKey}
@@ -927,8 +927,8 @@ export function SettingsView() {
                 className="returbo-btn-primary"
                 disabled={fetcher.state === "submitting"}
                 style={{
-                  backgroundColor: "#de4066",
-                  borderColor: "#de4066",
+                  backgroundColor: "#181818",
+                  borderColor: "#181818",
                   borderRadius: 6,
                   padding: "9px 20px",
                   fontSize: 13,
@@ -980,9 +980,9 @@ export function SettingsView() {
                     display: "inline-flex",
                     alignItems: "center",
                     gap: 6,
-                    background: "#fdf2f4",
-                    color: "#de4066",
-                    border: "1px solid #fce7f3",
+                    background: "#f3f4f6",
+                    color: "#181818",
+                    border: "1px solid #e5e7eb",
                     borderRadius: 9999,
                     padding: "4px 12px",
                     fontSize: 12,
@@ -1042,8 +1042,8 @@ export function SettingsView() {
                               width: 34,
                               height: 34,
                               borderRadius: 8,
-                              background: "#fdf2f4",
-                              color: "#de4066",
+                              background: "#f3f4f6",
+                              color: "#181818",
                               display: "flex",
                               alignItems: "center",
                               justifyContent: "center",
@@ -1135,8 +1135,8 @@ export function SettingsView() {
                 className="returbo-btn-primary"
                 disabled={fetcher.state === "submitting"}
                 style={{
-                  backgroundColor: "#de4066",
-                  borderColor: "#de4066",
+                  backgroundColor: "#181818",
+                  borderColor: "#181818",
                   borderRadius: 6,
                   padding: "9px 20px",
                   fontSize: 13,
@@ -1207,9 +1207,9 @@ export function SettingsView() {
                       borderRadius: 6,
                       fontSize: 13,
                       fontWeight: isSelected ? 600 : 500,
-                      border: isSelected ? "1.5px solid #de4066" : "1px solid #e2e8f0",
-                      background: isSelected ? "#fff0f3" : "#ffffff",
-                      color: isSelected ? "#de4066" : "#475569",
+                      border: isSelected ? "1.5px solid #181818" : "1px solid #e2e8f0",
+                      background: isSelected ? "#f3f4f6" : "#ffffff",
+                      color: isSelected ? "#181818" : "#475569",
                       cursor: "pointer",
                       transition: "all 0.15s ease",
                     }}
@@ -1222,7 +1222,7 @@ export function SettingsView() {
                         padding: "1px 6px",
                         borderRadius: 4,
                         background: isSelected ? "rgba(222, 64, 102, 0.12)" : "#f1f5f9",
-                        color: isSelected ? "#de4066" : "#64748b",
+                        color: isSelected ? "#181818" : "#64748b",
                         fontWeight: 600,
                       }}
                     >
@@ -1276,7 +1276,7 @@ export function SettingsView() {
                     }}
                   >
                     <div style={{ display: "flex", alignItems: "center", gap: 8, marginBottom: 16 }}>
-                      <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#de4066" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                      <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#181818" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
                         <rect x="1" y="3" width="15" height="13" />
                         <polygon points="16 8 20 8 23 11 23 16 16 16 16 8" />
                         <circle cx="5.5" cy="18.5" r="2.5" />
@@ -1333,7 +1333,7 @@ export function SettingsView() {
                     }}
                   >
                     <div style={{ display: "flex", alignItems: "center", gap: 8, marginBottom: 16 }}>
-                      <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#de4066" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                      <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#181818" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
                         <path d="M20 10c0 6-8 12-8 12s-8-6-8-12a8 8 0 0 1 16 0Z" />
                         <circle cx="12" cy="10" r="3" />
                       </svg>
@@ -1517,8 +1517,8 @@ export function SettingsView() {
                 className="returbo-btn-primary"
                 disabled={fetcher.state === "submitting"}
                 style={{
-                  backgroundColor: "#de4066",
-                  borderColor: "#de4066",
+                  backgroundColor: "#181818",
+                  borderColor: "#181818",
                   borderRadius: 6,
                   padding: "9px 22px",
                   fontSize: 13,

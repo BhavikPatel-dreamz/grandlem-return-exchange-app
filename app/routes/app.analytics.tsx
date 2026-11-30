@@ -49,7 +49,7 @@ export default function AnalyticsPage() {
   return (
     <SettingsLayout activeTab="analytics">
       <section className="returbo-card" style={{ maxWidth: 720, margin: "56px auto", padding: "40px 32px", textAlign: "center" }}>
-        <div style={{ display: "inline-flex", alignItems: "center", justifyContent: "center", width: 52, height: 52, marginBottom: 18, borderRadius: 12, background: "#fff1f4", color: "var(--returbo-pink)" }}>
+        <div style={{ display: "inline-flex", alignItems: "center", justifyContent: "center", width: 52, height: 52, marginBottom: 18, borderRadius: 12, background: "#f3f4f6", color: "var(--returbo-pink)" }}>
           <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
             <path d="M3 3v18h18" />
             <path d="m19 9-5 5-4-4-3 3" />
