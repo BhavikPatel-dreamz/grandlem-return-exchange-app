@@ -355,8 +355,36 @@ export function SettingsView() {
   const [activeTab, setActiveTab] = useState<"general" | "compliance" | "integrations">("general");
   const [showExtendForm, setShowExtendForm] = useState(false);
   const [selectedRoutingMarket, setSelectedRoutingMarket] = useState<string>("DEFAULT");
+  const [exclusionTargetType, setExclusionTargetType] = useState<"collection" | "product" | "variant">("collection");
+  const [exclusionTargetId, setExclusionTargetId] = useState("");
+  const [selectedExclusionResource, setSelectedExclusionResource] = useState<{ title: string; id: string; image?: string } | null>(null);
   const fetcher = useFetcher<typeof action>();
   const shopify = useAppBridge();
+
+  async function chooseExclusionResource() {
+    const selected = await shopify.resourcePicker({ type: exclusionTargetType, action: "select" });
+    const resource = selected?.[0];
+    if (!resource) return;
+
+    const resourceDetails = resource as {
+      id: string;
+      title: string;
+      displayName?: string;
+      image?: { originalSrc?: string } | null;
+      images?: { originalSrc?: string }[];
+      product?: { title?: string; images?: { originalSrc?: string }[] };
+    };
+    const image = resourceDetails.image?.originalSrc
+      ?? resourceDetails.images?.[0]?.originalSrc
+      ?? resourceDetails.product?.images?.[0]?.originalSrc;
+    const title = resourceDetails.displayName
+      ? `${resourceDetails.product?.title || "Product"} / ${resourceDetails.title}`
+      : resourceDetails.title;
+
+    setExclusionTargetId(resourceDetails.id);
+    setSelectedExclusionResource({ id: resourceDetails.id, title, image });
+  }
+
   useEffect(() => {
     if (fetcher.data?.message) shopify.toast.show(fetcher.data.message);
   }, [fetcher.data?.message, shopify]);
@@ -756,12 +784,48 @@ export function SettingsView() {
           <Form method="post" style={{ marginBottom: 20 }}>
             <input type="hidden" name="_action" value="create_exclusion" />
             <s-stack direction="block" gap="base">
-              <s-select name="targetType" label="Target type">
+              <s-select
+                name="targetType"
+                label="Target type"
+                value={exclusionTargetType}
+                onChange={(event) => {
+                  setExclusionTargetType(event.currentTarget.value as "collection" | "product" | "variant");
+                  setExclusionTargetId("");
+                  setSelectedExclusionResource(null);
+                }}
+              >
                 <s-option value="collection">Collection</s-option>
                 <s-option value="product">Product</s-option>
                 <s-option value="variant">Variant</s-option>
               </s-select>
-              <s-text-field name="targetId" label="Target ID (GID/numeric)" />
+              <s-button type="button" variant="secondary" onClick={chooseExclusionResource}>
+                Choose from store
+              </s-button>
+              <s-text-field
+                name="targetId"
+                label="Target ID (GID/numeric)"
+                value={exclusionTargetId}
+                onChange={(event) => {
+                  const targetId = event.currentTarget.value;
+                  setExclusionTargetId(targetId);
+                  if (targetId !== selectedExclusionResource?.id) setSelectedExclusionResource(null);
+                }}
+              />
+              {selectedExclusionResource && (
+                <div style={{ display: "flex", alignItems: "center", gap: 10, fontSize: 13 }}>
+                  {selectedExclusionResource.image && (
+                    <img
+                      src={selectedExclusionResource.image}
+                      alt=""
+                      style={{ width: 40, height: 40, objectFit: "cover", borderRadius: 4 }}
+                    />
+                  )}
+                  <div>
+                    <div style={{ fontWeight: 600 }}>{selectedExclusionResource.title}</div>
+                    <code style={{ fontSize: 11 }}>{selectedExclusionResource.id}</code>
+                  </div>
+                </div>
+              )}
               <s-checkbox name="appliesToReturns" label="Applies to returns" defaultChecked />
               <s-checkbox name="appliesToExchanges" label="Applies to exchanges" defaultChecked />
               <div>
