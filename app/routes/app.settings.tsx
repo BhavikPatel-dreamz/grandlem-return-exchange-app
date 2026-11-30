@@ -248,9 +248,17 @@ export const action = async ({ request }: ActionFunctionArgs) => {
     }
 
     if (intent === "create_exclusion") {
+      const targetType = String(formData.get("targetType")) as "collection" | "product" | "variant";
+      const targetId = String(formData.get("targetId") || "").trim();
+      const normalizeId = (id: string) => id.startsWith("gid://") ? id.slice(id.lastIndexOf("/") + 1) : id;
+      const alreadyExists = (await listExclusionRules(shop)).some(
+        (rule) => rule.targetType === targetType && normalizeId(rule.targetId) === normalizeId(targetId),
+      );
+      if (alreadyExists) return { ok: false, message: "This exclusion has already been added" };
+
       await createExclusionRule(shop, {
-        targetType: String(formData.get("targetType")) as "collection" | "product" | "variant",
-        targetId: String(formData.get("targetId") || ""),
+        targetType,
+        targetId,
         appliesToReturns: formData.get("appliesToReturns") === "on",
         appliesToExchanges: formData.get("appliesToExchanges") === "on",
       });
@@ -359,6 +367,9 @@ export function SettingsView() {
   const [exclusionTargetId, setExclusionTargetId] = useState("");
   const [selectedExclusionResource, setSelectedExclusionResource] = useState<{ title: string; id: string; image?: string } | null>(null);
   const fetcher = useFetcher<typeof action>();
+  const exclusionFetcher = useFetcher<typeof action>();
+  const isAddingExclusion = exclusionFetcher.state === "submitting"
+    || (exclusionFetcher.state === "loading" && exclusionFetcher.data?.ok !== false);
   const shopify = useAppBridge();
 
   async function chooseExclusionResource() {
@@ -781,7 +792,7 @@ export function SettingsView() {
             <h2 className="returbo-card-title">Exclusion rules</h2>
             <p className="returbo-card-subtitle">Specify products, collections, or variants excluded from returns or exchanges.</p>
           </div>
-          <Form method="post" style={{ marginBottom: 20 }}>
+          <exclusionFetcher.Form method="post" style={{ marginBottom: 20 }}>
             <input type="hidden" name="_action" value="create_exclusion" />
             <s-stack direction="block" gap="base">
               <s-select
@@ -828,11 +839,27 @@ export function SettingsView() {
               )}
               <s-checkbox name="appliesToReturns" label="Applies to returns" defaultChecked />
               <s-checkbox name="appliesToExchanges" label="Applies to exchanges" defaultChecked />
+              {exclusionFetcher.data?.ok === false && (
+                <p role="alert" style={{ color: "#b42318", fontSize: 13, margin: 0 }}>
+                  {exclusionFetcher.data.message}
+                </p>
+              )}
               <div>
-                <button type="submit" className="returbo-btn-primary">Add exclusion</button>
+                <button
+                  type="submit"
+                  className="returbo-btn-primary"
+                  disabled={isAddingExclusion}
+                >
+                  {isAddingExclusion ? (
+                    <>
+                      <s-spinner size="base" accessibilityLabel="Adding exclusion" />
+                      Adding...
+                    </>
+                  ) : "Add exclusion"}
+                </button>
               </div>
             </s-stack>
-          </Form>
+          </exclusionFetcher.Form>
           <div className="returbo-card-header" style={{ marginTop: 24, marginBottom: 12 }}>
             <h3 style={{ margin: 0, fontSize: 14, fontWeight: 600 }}>Active Exclusion Rules ({data.exclusions.length})</h3>
           </div>
