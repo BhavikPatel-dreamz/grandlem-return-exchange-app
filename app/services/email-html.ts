@@ -41,14 +41,14 @@ export function wrapEmailHtml(content: string, storeName: string): string {
       box-sizing: border-box;
     }
     .email-header {
-      border-bottom: 2px solid #de4066;
+      border-bottom: 2px solid #181818;
       padding-bottom: 16px;
       margin-bottom: 24px;
     }
     .brand-name {
       font-size: 20px;
       font-weight: 700;
-      color: #de4066;
+      color: #181818;
     }
     .email-body {
       font-size: 14.5px;

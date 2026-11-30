@@ -36,10 +36,10 @@ export const loader = async ({ request }: LoaderFunctionArgs) => {
   const settings = await getOrCreateSettings(session.shop);
   const customization = getReturnFormCustomization(settings);
   const DEFAULT_RETURN_FORM_CUSTOMIZATION = {
-    primaryColor: "#de4066",
+    primaryColor: "#181818",
     primaryTextColor: "#121212",
     textColor: "#ffffff",
-    secondaryBgColor: "#fff7f8",
+    secondaryBgColor: "#f3f4f6",
     showLogo: true,
     showStoreName: true,
     logoUrl: "",
@@ -70,10 +70,10 @@ export const action = async ({ request }: ActionFunctionArgs) => {
       return { ok: true, message: "Company sender email saved" };
     }
     if (intent === "save_form_customization") {
-      const primaryColor = String(formData.get("primaryColor") || "#de4066").trim();
+      const primaryColor = String(formData.get("primaryColor") || "#181818").trim();
       const primaryTextColor = String(formData.get("primaryTextColor") || "#121212").trim();
       const textColor = String(formData.get("textColor") || "#ffffff").trim();
-      const secondaryBgColor = String(formData.get("secondaryBgColor") || "#fff7f8").trim();
+      const secondaryBgColor = String(formData.get("secondaryBgColor") || "#f3f4f6").trim();
       const showLogo = formData.get("showLogo") === "true";
       const showStoreName = formData.get("showStoreName") === "true";
       const logoUrl = String(formData.get("logoUrl") || "");
@@ -439,7 +439,7 @@ function getEventDisplayInfo(event: string) {
         title: "Request submitted",
         badgeText: "Request submitted",
         badgeIcon: "⇄",
-        badgeStyle: { backgroundColor: "#fdf2f4", color: "#de4066", border: "1px solid #fbcfe8" },
+        badgeStyle: { backgroundColor: "#f3f4f6", color: "#181818", border: "1px solid #e5e7eb" },
         flow: "return",
       };
     case "approved":
@@ -527,7 +527,7 @@ function getEventDisplayInfo(event: string) {
         title: event.replaceAll("_", " ").replace(/\b\w/g, (c) => c.toUpperCase()),
         badgeText: event.replaceAll("_", " "),
         badgeIcon: "•",
-        badgeStyle: { backgroundColor: "#fdf2f4", color: "#de4066", border: "1px solid #fbcfe8" },
+        badgeStyle: { backgroundColor: "#f3f4f6", color: "#181818", border: "1px solid #e5e7eb" },
         flow: event.includes("withdrawal") ? "withdrawal" : event.includes("mixed") ? "mixed" : "return",
       };
   }
@@ -672,10 +672,10 @@ export default function EmailTemplatesPage() {
   }, [section]);
 
   const initialCustomization = data.customization || data.DEFAULT_RETURN_FORM_CUSTOMIZATION;
-  const [primaryColor, setPrimaryColor] = useState(initialCustomization.primaryColor || "#de4066");
+  const [primaryColor, setPrimaryColor] = useState(initialCustomization.primaryColor || "#181818");
   const [primaryTextColor, setPrimaryTextColor] = useState(initialCustomization.primaryTextColor || "#121212");
   const [textColor, setTextColor] = useState(initialCustomization.textColor || "#ffffff");
-  const [secondaryBgColor, setSecondaryBgColor] = useState(initialCustomization.secondaryBgColor || "#fff7f8");
+  const [secondaryBgColor, setSecondaryBgColor] = useState(initialCustomization.secondaryBgColor || "#f3f4f6");
   const [showLogo, setShowLogo] = useState(initialCustomization.showLogo ?? true);
   const [showStoreName, setShowStoreName] = useState(initialCustomization.showStoreName ?? true);
   const [logoUrl, setLogoUrl] = useState(initialCustomization.logoUrl || "");
@@ -718,10 +718,10 @@ export default function EmailTemplatesPage() {
 
   useEffect(() => {
     if (data.customization) {
-      setPrimaryColor(data.customization.primaryColor || "#de4066");
+      setPrimaryColor(data.customization.primaryColor || "#181818");
       setPrimaryTextColor(data.customization.primaryTextColor || "#121212");
       setTextColor(data.customization.textColor || "#ffffff");
-      setSecondaryBgColor(data.customization.secondaryBgColor || "#fff7f8");
+      setSecondaryBgColor(data.customization.secondaryBgColor || "#f3f4f6");
       setShowLogo(data.customization.showLogo ?? true);
       setShowStoreName(data.customization.showStoreName ?? true);
       if (data.customization.logoUrl) {
@@ -983,7 +983,7 @@ export default function EmailTemplatesPage() {
                         <input
                           ref={primaryColorInputRef}
                           type="color"
-                          value={toHexColor(primaryColor, "#de4066")}
+                          value={toHexColor(primaryColor, "#181818")}
                           onInput={(e) => setPrimaryColor(e.currentTarget.value)}
                           onChange={(e) => setPrimaryColor(e.target.value)}
                           style={{ position: "absolute", inset: 0, width: "100%", height: "100%", opacity: 0, cursor: "pointer" }}
@@ -1157,7 +1157,7 @@ export default function EmailTemplatesPage() {
                         <input
                           ref={secondaryBgColorInputRef}
                           type="color"
-                          value={toHexColor(secondaryBgColor, "#fff7f8")}
+                          value={toHexColor(secondaryBgColor, "#f3f4f6")}
                           onInput={(e) => setSecondaryBgColor(e.currentTarget.value)}
                           onChange={(e) => setSecondaryBgColor(e.target.value)}
                           style={{ position: "absolute", inset: 0, width: "100%", height: "100%", opacity: 0, cursor: "pointer" }}
@@ -1218,7 +1218,7 @@ export default function EmailTemplatesPage() {
                       onClick={handleSavePalette}
                       disabled={isSavingPalette}
                       style={{
-                        backgroundColor: "#de4066",
+                        backgroundColor: "#181818",
                         color: "#ffffff",
                         border: "none",
                         borderRadius: 8,
@@ -1675,7 +1675,7 @@ export default function EmailTemplatesPage() {
 
             {/* Creation Form (if user clicked Add template) */}
             {isCreatingTemplate && (
-              <div className="returbo-email-card" style={{ marginBottom: 28, borderColor: "#de4066", boxShadow: "0 0 0 1px #de4066" }}>
+              <div className="returbo-email-card" style={{ marginBottom: 28, borderColor: "#181818", boxShadow: "0 0 0 1px #181818" }}>
                 <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 16 }}>
                   <h3 style={{ margin: 0, fontSize: 16, fontWeight: 700, color: "#111827" }}>New Email Template</h3>
                   <button

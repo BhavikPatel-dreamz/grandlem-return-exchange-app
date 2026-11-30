@@ -937,7 +937,7 @@ function detailsScreen(
     <div class="glr-refund-banner">
       <div class="glr-refund-banner-left">
         <div class="glr-refund-banner-icon">
-          <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="#de4066" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+          <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="#181818" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
             <rect x="2" y="5" width="20" height="14" rx="3"/>
             <line x1="2" y1="10" x2="22" y2="10"/>
           </svg>
@@ -1095,12 +1095,12 @@ function confirmationScreen(
     <div class="glr-conf-card">
       <div class="glr-conf-icon-wrap">
         <svg width="76" height="76" viewBox="0 0 76 76" fill="none">
-          <circle cx="38" cy="42" r="28" fill="#FCE7F3" fill-opacity="0.7"/>
-          <circle cx="38" cy="42" r="16" stroke="#DE4066" stroke-width="2.2" fill="#FFFFFF"/>
-          <path d="M31 42L36 47L45 37" stroke="#DE4066" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/>
-          <line x1="58" y1="18" x2="64" y2="12" stroke="#DE4066" stroke-width="2.2" stroke-linecap="round"/>
-          <line x1="50" y1="17" x2="53" y2="10" stroke="#DE4066" stroke-width="2.2" stroke-linecap="round"/>
-          <line x1="62" y1="26" x2="69" y2="26" stroke="#DE4066" stroke-width="2.2" stroke-linecap="round"/>
+          <circle cx="38" cy="42" r="28" fill="#F3F4F6" fill-opacity="0.7"/>
+          <circle cx="38" cy="42" r="16" stroke="#181818" stroke-width="2.2" fill="#FFFFFF"/>
+          <path d="M31 42L36 47L45 37" stroke="#181818" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/>
+          <line x1="58" y1="18" x2="64" y2="12" stroke="#181818" stroke-width="2.2" stroke-linecap="round"/>
+          <line x1="50" y1="17" x2="53" y2="10" stroke="#181818" stroke-width="2.2" stroke-linecap="round"/>
+          <line x1="62" y1="26" x2="69" y2="26" stroke="#181818" stroke-width="2.2" stroke-linecap="round"/>
         </svg>
       </div>
 
@@ -1108,7 +1108,7 @@ function confirmationScreen(
 
       <div class="glr-conf-number-strip">
         <div class="glr-conf-number-left">
-          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#de4066" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#181818" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
             <path d="M2 9a3 3 0 0 1 0 6v2a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-2a3 3 0 0 1 0-6V7a2 2 0 0 0-2-2H4a2 2 0 0 0-2 2z"/>
           </svg>
           <span>${esc(t.requestNumber)}</span>
@@ -1123,7 +1123,7 @@ function confirmationScreen(
 
       <div class="glr-conf-email-banner">
         <div class="glr-conf-email-icon">
-          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#de4066" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#181818" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
             <path d="M4 4h16c1.1 0 2 .9 2 2v12c0 1.1-.9 2-2 2H4c-1.1 0-2-.9-2-2V6c0-1.1.9-2 2-2z"/>
             <polyline points="22,6 12,13 2,6"/>
           </svg>
@@ -1255,7 +1255,7 @@ function orderFoundScreen(
   const deadlineNoticeText = `You have until <strong>${esc(deadlineFormatted)}</strong> to request a return or exchange (${daysLeft} days).`;
 
   const deadlineBanner = `<div class="glr-deadline-banner">
-  <svg class="glr-clock-icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#de4066" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="flex-shrink:0;">
+  <svg class="glr-clock-icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#181818" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="flex-shrink:0;">
     <circle cx="12" cy="12" r="10"/>
     <polyline points="12 6 12 12 16 14"/>
   </svg>
