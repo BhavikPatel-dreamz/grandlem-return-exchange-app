@@ -2619,3 +2619,26 @@ s-button[variant="secondary"]::part(button) {
 }
 
 
+
+/* Loading state for the button that submitted a form (see SubmitPending.tsx) */
+[data-submit-pending] {
+  pointer-events: none;
+  cursor: progress;
+  opacity: 0.75;
+  position: relative;
+}
+[data-submit-pending]::before {
+  content: "";
+  display: inline-block;
+  width: 12px;
+  height: 12px;
+  margin-right: 8px;
+  vertical-align: -2px;
+  border: 2px solid currentColor;
+  border-right-color: transparent;
+  border-radius: 50%;
+  animation: returbo-submit-spin 0.7s linear infinite;
+}
+@keyframes returbo-submit-spin {
+  to { transform: rotate(360deg); }
+}

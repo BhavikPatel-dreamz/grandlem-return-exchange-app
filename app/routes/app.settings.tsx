@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import type { ActionFunctionArgs, HeadersFunction, LoaderFunctionArgs } from "react-router";
-import { useFetcher, Form, useLoaderData, redirect } from "react-router";
+import { useFetcher, Form, useActionData, useLoaderData, redirect } from "react-router";
 import { useAppBridge } from "@shopify/app-bridge-react";
 import { authenticate } from "../shopify.server";
 import { boundary } from "@shopify/shopify-app-react-router/server";
@@ -407,8 +407,14 @@ export function SettingsView() {
   }
 
   useEffect(() => {
-    if (fetcher.data?.message) shopify.toast.show(fetcher.data.message);
-  }, [fetcher.data?.message, shopify]);
+    if (fetcher.data?.message) shopify.toast.show(fetcher.data.message, { isError: fetcher.data.ok === false });
+  }, [fetcher.data, shopify]);
+
+  // Plain <Form> saves (deadlines, return fee, approval, extensions) get the same confirmation.
+  const actionData = useActionData<typeof action>();
+  useEffect(() => {
+    if (actionData?.message) shopify.toast.show(actionData.message, { isError: actionData.ok === false });
+  }, [actionData, shopify]);
 
   return (
     <SettingsLayout activeTab="settings">
@@ -913,6 +919,7 @@ export function SettingsView() {
                 <button
                   type="submit"
                   className="returbo-btn-primary"
+                  data-own-pending
                   disabled={isAddingExclusion}
                 >
                   {isAddingExclusion ? (

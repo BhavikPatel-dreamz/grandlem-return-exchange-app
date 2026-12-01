@@ -292,8 +292,8 @@ export const action = async ({ request, params }: ActionFunctionArgs) => {
     if (intent === "regenerate_label") {
       const result = await createReturnLabel(actualId);
       if (!result.ok) {
-        const message = result.error === "No carrier available for routing"
-          ? "No carrier is configured for this order. Choose a carrier and service in Settings > Integrations > Return labels and routing, then regenerate the label."
+        const message = result.error?.startsWith("No return carrier is set")
+          ? result.error
           : result.error === "SHIPPYPRO_API_KEY not configured"
             ? "ShippyPro API key is missing. Add and save it in Settings > Integrations, then regenerate the label."
             : `Shipping label generation failed: ${result.error || "Unknown error"}`;
@@ -625,7 +625,7 @@ export default function ReturnDetailPage() {
             {rr.type !== "exchange" && REVIEWABLE_STATUSES.includes(rr.status) && (
               <Form method="post" style={{ display: "inline" }}>
                 <input type="hidden" name="_action" value="approve" />
-                <button type="submit" className="returbo-btn-primary" disabled={isApproving} aria-busy={isApproving}>
+                <button type="submit" className="returbo-btn-primary" data-own-pending disabled={isApproving} aria-busy={isApproving}>
                   {isApproving ? (
                     <span className="returbo-inline-loading">Approving...</span>
                   ) : (

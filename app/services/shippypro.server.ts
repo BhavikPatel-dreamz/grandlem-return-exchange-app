@@ -313,15 +313,22 @@ export async function fetchOrderShippingAddress(shop: string, shopifyOrderId: st
           shippingAddress {
             name address1 address2 city zip country countryCodeV2 province provinceCode phone
           }
+          billingAddress { phone }
+          phone
+          customer { defaultPhoneNumber { phoneNumber } }
           email
         }
       }`,
       { variables: { id } },
     );
     const json = await response.json();
-    const address = json?.data?.order?.shippingAddress;
+    const order = json?.data?.order;
+    const address = order?.shippingAddress;
+    // ShippyPro needs a sender phone; guest checkouts often leave it off the shipping address.
+    const phone = address?.phone || order?.billingAddress?.phone || order?.phone
+      || order?.customer?.defaultPhoneNumber?.phoneNumber || "";
     return address
-      ? { ...address, country: address.countryCodeV2 || address.country, state: address.provinceCode || address.province }
+      ? { ...address, phone, country: address.countryCodeV2 || address.country, state: address.provinceCode || address.province }
       : null;
   } catch {
     return null;
@@ -582,7 +589,13 @@ export async function buildReturnShipment(rr: ReturnRequestForLabel): Promise<Re
       Math.max(settings.returnDeadlineDays, settings.exchangeDeadlineDays) + 60,
     );
     routing = routingDecision(original, settings, rr.market);
-    if (!routing.carrierId) throw new Error("No carrier available for routing");
+    if (!routing.carrierId) {
+      const market = (rr.market || "DEFAULT").toUpperCase();
+      throw new Error(
+        `No return carrier is set for market ${market}, and the original shipment was not found in ShippyPro. ` +
+        `Choose a carrier for ${market} (or Default) in Settings → Integrations → Return labels and routing, then try again.`,
+      );
+    }
 
     const carrier = await prisma.carrier.findUnique({
       where: { shop_shippyproCarrierId: { shop: rr.shop, shippyproCarrierId: routing.carrierId } },
@@ -692,7 +705,9 @@ export async function buildReturnShipment(rr: ReturnRequestForLabel): Promise<Re
         state: shippingAddress?.state || "",
         zip: shippingAddress?.zip || "",
         country: toCountryCode(shippingAddress?.country),
-        phone: shippingAddress?.phone || "",
+        // Last resort: the return warehouse phone, so a label can still be made
+        // when the order has no phone anywhere (carrier contact only).
+        phone: shippingAddress?.phone || warehouse["phone"] || "",
         email: rr.customerEmail || "",
       },
       parcels,
