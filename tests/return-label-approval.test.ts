@@ -240,7 +240,12 @@ vi.mock("../app/services/email.server", () => ({
 // The route module imports these; they are not exercised here.
 vi.mock("../app/services/exchanges.server", () => ({ applyReplacementVariants: vi.fn(), createExchangePaymentLink: vi.fn() }));
 vi.mock("../app/services/restock.server", () => ({ performRestock: vi.fn() }));
-vi.mock("../app/services/refunds.server", () => ({ issueRefund: vi.fn() }));
+vi.mock("../app/services/refunds.server", () => ({
+  issueRefund: vi.fn(),
+  calculateRefundPreview: vi.fn(async () => null),
+  lockReturnFee: vi.fn(async () => null),
+  refundEmailVars: vi.fn(async () => ({ refundAmount: "", returnFee: "", refundSummary: "" })),
+}));
 vi.mock("../app/services/replacement.server", () => ({ createReplacementOrder: vi.fn() }));
 vi.mock("@shopify/shopify-app-react-router/server", () => ({ boundary: { headers: () => ({}), error: () => null } }));
 

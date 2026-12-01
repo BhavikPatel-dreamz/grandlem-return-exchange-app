@@ -18,7 +18,9 @@ const world = vi.hoisted(() => {
     displayFulfillmentStatus: string;
     cancelledAt: string | null;
     customerId: string | null;
-    lineItems: { id: string; title: string; quantity: number; variantId: string; productId: string }[];
+    lineItems: { id: string; title: string; quantity: number; variantId: string; productId: string; price?: number }[];
+    total?: number;
+    currencyCode?: string;
   };
   const state = {
     orders: {} as Record<string, Order[]>,
@@ -120,7 +122,7 @@ vi.mock("../app/services/portal.server", () => {
     return {
       ok: true as const,
       shop,
-      order: { id: o.id, name: o.name, email: o.email, createdAt: o.createdAt, fulfillmentStatus: o.displayFulfillmentStatus, lineItems: o.lineItems.map((li) => ({ ...li, collectionIds: [], excluded: false })) },
+      order: { id: o.id, name: o.name, email: o.email, createdAt: o.createdAt, fulfillmentStatus: o.displayFulfillmentStatus, currencyCode: o.currencyCode ?? null, totalPrice: o.total ?? null, lineItems: o.lineItems.map((li) => ({ ...li, paidUnitPrice: li.price ?? null, collectionIds: [], excluded: false })) },
       eligibleLineItemIds: o.lineItems.map((li) => li.id),
       deadline: new Date().toISOString(),
       requestType: "return" as const,
@@ -138,7 +140,7 @@ vi.mock("../app/services/portal.server", () => {
     return {
       ok: true as const,
       shop,
-      order: { id: o.id, name: o.name, email: o.email, createdAt: o.createdAt, fulfillmentStatus: o.displayFulfillmentStatus, lineItems: o.lineItems.map((li) => ({ ...li, collectionIds: [], excluded: false })) },
+      order: { id: o.id, name: o.name, email: o.email, createdAt: o.createdAt, fulfillmentStatus: o.displayFulfillmentStatus, currencyCode: o.currencyCode ?? null, totalPrice: o.total ?? null, lineItems: o.lineItems.map((li) => ({ ...li, paidUnitPrice: li.price ?? null, collectionIds: [], excluded: false })) },
       eligibleLineItemIds: o.lineItems.map((li) => li.id),
       deadline: new Date().toISOString(),
       requestType: "return" as const,
@@ -611,6 +613,28 @@ describe("submit", () => {
     expect(token).toBeTruthy();
     return token!;
   }
+
+  it("shows the estimated refund minus the return shipping fee", async () => {
+    const order = state.orders[SHOP_A].find((o) => o.name === "#1001")!;
+    order.lineItems[0].price = 100;
+    order.total = 200;
+    order.currencyCode = "USD";
+    state.settings[SHOP_A] = { returnFeeType: "percent", returnFeeValue: 5 };
+    await post(SHOP_A, { _stage: "lookup", orderNumber: "1001", email: "alice@example.com" });
+    const { html } = await post(SHOP_A, {
+      _stage: "select_request_type",
+      requestType: "return",
+      orderNumber: "1001",
+      email: "alice@example.com",
+      selected: "gid://shopify/LineItem/1",
+      "qty_gid://shopify/LineItem/1": "2",
+    });
+    // 2 x 100 = 200 in items, 5% of the 200 order = 10 fee, 190 estimated.
+    expect(html).toContain("200.00 USD");
+    expect(html).toContain("Return shipping fee");
+    expect(html).toContain("190.00 USD");
+    expect(html).toContain("final refund amount is shown once your return label is created");
+  });
 
   it("creates a return with the chosen resolution and sends the email", async () => {
     const token = await guestToken();

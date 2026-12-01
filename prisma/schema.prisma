@@ -63,6 +63,9 @@ model Settings {
   // Phase 12: refunds
   autoRefundOnInspection Boolean @default(false)
   refundShippingCost      Boolean @default(false)
+  // Return shipping fee deducted from refunds: none | fixed | percent (of order total)
+  returnFeeType           String  @default("none")
+  returnFeeValue          Float   @default(0)
   // Phase 13: store credit & deflection
   deflectionEnabled       Boolean @default(true)
   storeCreditEnabled      Boolean @default(true)
@@ -188,6 +191,8 @@ model ReturnRequest {
   deflectionOffered       Boolean @default(false)
   deflectionAccepted      Boolean @default(false)
   storeCreditAmount       Float?
+  // Return shipping fee locked in when the return label is created (final, not estimate)
+  returnFeeAmount         Float?
   storeCreditIssuedAt     DateTime?
   rejectionReason String?
   submittedAt   DateTime @default(now())

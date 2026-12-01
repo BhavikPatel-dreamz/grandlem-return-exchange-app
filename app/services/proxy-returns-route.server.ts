@@ -42,9 +42,11 @@ import {
   getReturnFormCustomization,
   getReturnImageCommentConfig,
 } from "./settings.server";
+import { computeReturnFee } from "./return-fee";
 import { getEffectiveDeadline, isExpired } from "./validation.server";
 import { createReturnRequest } from "./returns.server";
 import { createReturnLabel } from "./shippypro.server";
+import { refundEmailVars } from "./refunds.server";
 import { sendEventEmail } from "./email.server";
 import prisma from "../db.server";
 
@@ -116,6 +118,9 @@ const COPY = {
     uploadedPhotosLabel: "Uploaded photos",
     estimatedRefund: "Estimated refund",
     refundDisclaimer: "* The final refund amount is subject to applied deductions, shipping costs and store policy.",
+    itemsValue: "Items value",
+    returnShippingFee: "Return shipping fee",
+    refundFeeDisclaimer: "* This is an estimate. The return shipping fee is confirmed and your final refund amount is shown once your return label is created.",
     confirmReturnRequest: "Confirm return request",
     confirmExchangeRequest: "Confirm exchange request",
     confirmComplaintRequest: "Confirm complaint request",
@@ -763,7 +768,10 @@ function detailsScreen(
     .filter((li) => selectedIds.has(li.id))
     .map((li) => {
       const qty = values?.qty[li.id] || String(li.quantity);
-      const numPrice = li.variantPrice ? parseFloat(li.variantPrice.replace(/[^0-9.]/g, "")) : NaN;
+      // Prefer what the customer actually paid (after discounts); that is what gets refunded.
+      const numPrice = typeof li.paidUnitPrice === "number"
+        ? li.paidUnitPrice
+        : li.variantPrice ? parseFloat(li.variantPrice.replace(/[^0-9.]/g, "")) : NaN;
       if (!isNaN(numPrice)) {
         totalEstimated += numPrice * (parseInt(qty, 10) || 1);
         hasValidPrice = true;
@@ -805,8 +813,13 @@ function detailsScreen(
     .join("");
 
   if (!orderCurrency) orderCurrency = "INR";
+  // Return shipping fee: only refunds pay it, and only an estimate until the label exists.
+  const returnFee = result.requestType === "return" && hasValidPrice
+    ? computeReturnFee(model.settings, result.order.totalPrice ?? totalEstimated, totalEstimated)
+    : 0;
+  const itemsTotalText = `${totalEstimated.toFixed(2)} ${orderCurrency}`;
   const displayTotal = hasValidPrice
-    ? `${totalEstimated.toFixed(2)} ${orderCurrency}`
+    ? `${Math.max(0, totalEstimated - returnFee).toFixed(2)} ${orderCurrency}`
     : result.order.lineItems[0]?.variantPrice
       ? `${result.order.lineItems[0].variantPrice}${orderCurrency ? ` ${orderCurrency}` : ""}`
       : `0.00 ${orderCurrency}`;
@@ -946,7 +959,13 @@ function detailsScreen(
       </div>
       <div class="glr-refund-banner-amount">${esc(displayTotal)}</div>
     </div>
-    <div class="glr-refund-disclaimer">${esc(t.refundDisclaimer)}</div>
+    ${returnFee > 0
+      ? `<div class="glr-refund-breakdown">
+      <div class="glr-refund-breakdown-row"><span>${esc(t.itemsValue)}</span><span>${esc(itemsTotalText)}</span></div>
+      <div class="glr-refund-breakdown-row"><span>${esc(t.returnShippingFee)}</span><span>− ${esc(`${returnFee.toFixed(2)} ${orderCurrency}`)}</span></div>
+    </div>`
+      : ""}
+    <div class="glr-refund-disclaimer">${esc(returnFee > 0 ? t.refundFeeDisclaimer : t.refundDisclaimer)}</div>
 
     <button type="submit" class="glr-confirm-btn">${esc(confirmBtnText)}</button>
 
@@ -1755,6 +1774,7 @@ async function handleSubmit(ctx: ProxyContext, formData: FormData) {
       items: items.map((it) => it.title).join(", "),
       labelLink: labelUrl || "",
       trackingLink: trackingUrl || "",
+      ...(token.requestType === "return" && labelUrl ? await refundEmailVars(ctx.shop, created.id) : {}),
     }).catch((e) => {
       console.error("[Return Portal] Failed to send confirmation email:", e);
       return { ok: false };

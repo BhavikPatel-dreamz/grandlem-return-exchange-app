@@ -6,6 +6,7 @@ import { decryptSecret, encryptSecret } from "./crypto.server";
 import { sendEmail } from "./email.server";
 import { emailRecipientFor, isTestShop, liveLabelBlockedReason } from "./test-mode.server";
 import { RETRYABLE_LABEL_STATUSES } from "./label-status";
+import { lockReturnFee } from "./refunds.server";
 import { isCountryCode, toCountryCode } from "./country-code";
 
 const DEFAULT_SHIPPYPRO_URL = "https://api.shippypro.com/v1";
@@ -822,6 +823,11 @@ export async function createReturnLabel(returnRequestId: string): Promise<Create
         error: `ShippyPro replied without a label link${shippyproOrderId ? ` (shipment ${shippyproOrderId})` : " or shipment ID"}. ShippyPro's reply: ${summarizeReply(data)}`,
       };
     }
+    // The label exists: the return shipping fee is now final.
+    await Promise.resolve().then(() => lockReturnFee(rr.shop, rr.id)).catch((err) => {
+      console.error(`[ShippyPro] Could not lock return fee for request ${rr.id}:`, err);
+      return null;
+    });
     return { ok: true };
   } catch (e) {
     // The shipment exists but we could not record it.

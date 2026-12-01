@@ -1,5 +1,6 @@
 import prisma from "../db.server";
 import { DEFAULT_RETURN_POLICY_EN } from "./return-policy";
+import { normalizeReturnFeeType } from "./return-fee";
 import { DEFAULT_EMAIL_LAYOUT, normalizeEmailLayout, type EmailLayout } from "./email-layout";
 
 export { DEFAULT_RETURN_POLICY_EN } from "./return-policy";
@@ -22,6 +23,8 @@ export type SettingsInput = {
   offerCreditWhenUnavailable?: boolean;
   clawBackFreeItems?: boolean;
   refundShippingCost?: boolean;
+  returnFeeType?: string;
+  returnFeeValue?: number;
   claimRequiresPhoto?: boolean;
   claimMinPhotos?: number;
   claimMinCommentLength?: number;
@@ -57,6 +60,10 @@ export async function updateSettings(shop: string, input: SettingsInput) {
   if (input.offerCreditWhenUnavailable !== undefined) data.offerCreditWhenUnavailable = input.offerCreditWhenUnavailable;
   if (input.clawBackFreeItems !== undefined) data.clawBackFreeItems = input.clawBackFreeItems;
   if (input.refundShippingCost !== undefined) data.refundShippingCost = input.refundShippingCost;
+  if (input.returnFeeType !== undefined) data.returnFeeType = normalizeReturnFeeType(input.returnFeeType);
+  if (input.returnFeeValue !== undefined) {
+    data.returnFeeValue = Number.isFinite(input.returnFeeValue) && input.returnFeeValue > 0 ? input.returnFeeValue : 0;
+  }
   if (input.claimRequiresPhoto !== undefined) data.claimRequiresPhoto = input.claimRequiresPhoto;
   if (input.claimMinPhotos !== undefined) data.claimMinPhotos = input.claimMinPhotos;
   if (input.claimMinCommentLength !== undefined) data.claimMinCommentLength = input.claimMinCommentLength;
