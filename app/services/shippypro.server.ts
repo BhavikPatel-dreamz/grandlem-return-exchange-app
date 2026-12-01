@@ -809,7 +809,7 @@ export async function createReturnLabel(returnRequestId: string): Promise<Create
     const shippyproOrderId = data?.NewOrderID ? String(data.NewOrderID) : null;
     const labelPdf = firstLabelPdf(data);
     // A real link wins; an inline PDF is served from the app's signed /label route.
-    const labelUrl = firstLabelUrl(data) ?? (labelPdf ? labelDownloadUrl(rr.id) : null);
+    const labelUrl = firstLabelUrl(data) ?? (labelPdf ? labelDownloadUrl(rr.shop, rr.id) : null);
     const trackingNumber = data?.TrackingNumber || data?.tracking_number;
     const trackingUrl = data?.TrackingExternalLink || data?.TrackingURL || data?.tracking_url;
 
@@ -877,17 +877,23 @@ export function firstLabelPdf(data: any): string | null {
 }
 
 /**
- * Labels saved before inline PDFs were handled have the base64 file in
- * labelUrl. Move it to labelPdf and point labelUrl at the signed download link.
+ * Point stored-PDF labels at the storefront link. Covers labels saved before
+ * inline PDFs were handled (base64 file in labelUrl) and ones saved with the
+ * older app-domain /label link.
  */
 export async function repairInlineLabel(returnRequestId: string): Promise<void> {
-  const label = await prisma.returnLabel.findUnique({ where: { returnRequestId } });
-  if (!label?.labelUrl || isHttpUrl(label.labelUrl)) return;
-  const pdf = pdfBase64From(label.labelUrl);
+  const label = await prisma.returnLabel.findUnique({
+    where: { returnRequestId },
+    include: { returnRequest: { select: { shop: true } } },
+  });
+  if (!label?.labelUrl) return;
+  const pdf = label.labelPdf || pdfBase64From(label.labelUrl);
   if (!pdf) return;
+  const link = labelDownloadUrl(label.returnRequest.shop, returnRequestId);
+  if (label.labelUrl === link && label.labelPdf) return;
   await prisma.returnLabel.update({
     where: { returnRequestId },
-    data: { labelPdf: pdf, labelUrl: labelDownloadUrl(returnRequestId) },
+    data: { labelPdf: pdf, labelUrl: link },
   });
 }
 

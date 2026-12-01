@@ -425,7 +425,7 @@ describe("createReturnLabel", () => {
     expect((await createReturnLabel("rr_1")).ok).toBe(true);
     const saved = state.returnLabels[0];
     expect(saved).toMatchObject({ status: "created", labelPdf: pdf });
-    expect(saved.labelUrl).toMatch(/\/label\/rr_1\?t=[\w-]+$/);
+    expect(saved.labelUrl).toMatch(/^https:\/\/[^/]+\/apps\/returns\/label\/rr_1\?t=[\w-]+$/);
     const { verifyLabelLinkSignature } = await import("../app/services/label-link.server");
     const signature = new URL(saved.labelUrl, "https://app.example").searchParams.get("t");
     expect(verifyLabelLinkSignature("rr_1", signature)).toBe(true);
