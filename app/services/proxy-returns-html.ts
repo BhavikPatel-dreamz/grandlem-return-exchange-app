@@ -270,7 +270,7 @@ details.glr-card > .glr-card { border: 0; padding: 0; }
 .glr-type-card input[type="radio"] { position: absolute; opacity: 0; pointer-events: none; width: 0; height: 0; margin: 0; }
 .glr-type-card-header { display: flex; align-items: center; justify-content: space-between; width: 100%; }
 .glr-radio-circle { width: 18px; height: 18px; border-radius: 50%; border: 2px solid #d1d5db; display: flex; align-items: center; justify-content: center; flex-shrink: 0; transition: border-color 0.15s ease; box-sizing: border-box; }
-..glr-radio-circle::after { content: ""; width: 8px; height: 8px; border-radius: 50%; background: #181818; opacity: 0; transition: opacity 0.15s ease; }
+.glr-radio-circle::after { content: ""; width: 8px; height: 8px; border-radius: 50%; background: #181818; opacity: 0; transition: opacity 0.15s ease; }
 .glr-type-card.glr-type-card--selected .glr-radio-circle, .glr-type-card:has(input[type="radio"]:checked) .glr-radio-circle { border-color: #181818; }
 .glr-type-card.glr-type-card--selected .glr-radio-circle::after, .glr-type-card:has(input[type="radio"]:checked) .glr-radio-circle::after { opacity: 1; }
 .glr-type-icon { display: flex; align-items: center; justify-content: center; width: 28px; height: 28px; flex-shrink: 0; }
