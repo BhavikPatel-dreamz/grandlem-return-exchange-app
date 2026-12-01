@@ -126,13 +126,19 @@ export const action = async ({ request }: ActionFunctionArgs) => {
         exchangeDeadlineDays: deadlineDaysFromForm(formData, "exchangeDeadline"),
         autoRefundOnInspection: formData.get("autoRefundOnInspection") === "on",
         refundShippingCost: formData.get("refundShippingCost") === "on",
-        returnFeeType: String(formData.get("returnFeeType") || "none"),
-        returnFeeValue: Number(formData.get("returnFeeValue") || 0),
         claimRequiresPhoto: formData.get("claimRequiresPhoto") === "on",
         claimMinPhotos: Number(formData.get("claimMinPhotos")),
         claimMinCommentLength: Number(formData.get("claimMinCommentLength")),
       });
       return { ok: true, message: "Settings saved" };
+    }
+
+    if (intent === "save_return_fee") {
+      await updateSettings(shop, {
+        returnFeeType: String(formData.get("returnFeeType") || "none"),
+        returnFeeValue: Number(formData.get("returnFeeValue") || 0),
+      });
+      return { ok: true, message: "Return shipping fee saved" };
     }
 
     if (intent === "save_approval_settings") {
@@ -530,29 +536,6 @@ export function SettingsView() {
                   />
                   <span>Include shipping in refunds</span>
                 </label>
-                <div style={{ display: "flex", gap: 10, flexWrap: "wrap", alignItems: "center", fontSize: 12.5, color: "#374151" }}>
-                  <span>Return shipping fee (deducted from refunds):</span>
-                  <select
-                    name="returnFeeType"
-                    defaultValue={data.settings.returnFeeType}
-                    style={{ height: 30, border: "1px solid #d1d5db", borderRadius: 4, fontSize: 12.5, padding: "0 6px" }}
-                  >
-                    <option value="none">No fee</option>
-                    <option value="fixed">Fixed amount</option>
-                    <option value="percent">% of total order value</option>
-                  </select>
-                  <input
-                    type="number"
-                    name="returnFeeValue"
-                    min="0"
-                    step="0.01"
-                    defaultValue={String(data.settings.returnFeeValue)}
-                    style={{ width: 80, height: 30, textAlign: "center", border: "1px solid #d1d5db", borderRadius: 4, fontSize: 12.5 }}
-                  />
-                  <span style={{ color: "#6b7280" }}>
-                    Customers see an estimate when they request a return; the fee is final once the label is created.
-                  </span>
-                </div>
                 <label style={{ display: "flex", alignItems: "center", gap: 8, fontSize: 13, color: "#374151", cursor: "pointer" }}>
                   <input
                     type="checkbox"
@@ -603,6 +586,61 @@ export function SettingsView() {
                   Save changes
                 </button>
               </div>
+            </div>
+          </Form>
+        </div>
+
+        {/* Return shipping fee card */}
+        <div className="returbo-card" style={{ marginBottom: 22 }}>
+          <div className="returbo-card-header" style={{ marginBottom: 14, paddingBottom: 0, borderBottom: "none" }}>
+            <h2 className="returbo-card-title" style={{ fontFamily: 'Georgia, "Times New Roman", serif', fontSize: 18, fontWeight: 700, color: "#111827", margin: "0 0 6px 0" }}>
+              Return shipping fee
+            </h2>
+            <p className="returbo-card-subtitle" style={{ fontSize: 12.5, color: "#6b7280", margin: 0, lineHeight: 1.5 }}>
+              Deducted from the refund on returns. Customers see an estimated refund when they request a return; the amount is final once the return label is created.
+              Example: $200 item with a $10 fixed fee (or 5% of a $200 order) refunds $190.
+            </p>
+          </div>
+
+          <Form method="post">
+            <input type="hidden" name="_action" value="save_return_fee" />
+            <div style={{ display: "flex", gap: 10, flexWrap: "wrap", alignItems: "center", fontSize: 12.5, color: "#374151" }}>
+              <select
+                name="returnFeeType"
+                defaultValue={data.settings.returnFeeType}
+                style={{ height: 30, border: "1px solid #d1d5db", borderRadius: 4, fontSize: 12.5, padding: "0 6px", background: "#ffffff" }}
+              >
+                <option value="none">No fee</option>
+                <option value="fixed">Fixed amount (order currency)</option>
+                <option value="percent">% of total order value</option>
+              </select>
+              <input
+                type="number"
+                name="returnFeeValue"
+                min="0"
+                step="0.01"
+                defaultValue={String(data.settings.returnFeeValue)}
+                style={{ width: 90, height: 30, textAlign: "center", border: "1px solid #d1d5db", borderRadius: 4, fontSize: 12.5 }}
+              />
+              <span style={{ color: "#6b7280" }}>Amount, or percentage when "% of total order value" is chosen.</span>
+            </div>
+            <div style={{ display: "flex", justifyContent: "flex-end", marginTop: 12 }}>
+              <button
+                type="submit"
+                style={{
+                  backgroundColor: "#de4066",
+                  color: "#ffffff",
+                  border: "none",
+                  borderRadius: 6,
+                  padding: "8px 20px",
+                  fontSize: 12.5,
+                  fontWeight: 600,
+                  cursor: "pointer",
+                  boxShadow: "0 1px 2px rgba(222, 64, 102, 0.2)",
+                }}
+              >
+                Save changes
+              </button>
             </div>
           </Form>
         </div>
