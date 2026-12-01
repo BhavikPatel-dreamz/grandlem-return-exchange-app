@@ -90,14 +90,30 @@ export function isHtmlBody(template: string): boolean {
   return HTML_TAG.test(template);
 }
 
+function firstName(name: unknown): string | undefined {
+  if (typeof name !== "string" || !name.trim()) return undefined;
+  // An email address used as the name stays whole.
+  return name.includes("@") ? name.trim() : name.trim().split(/\s+/)[0];
+}
+
 export function renderTemplate(str: string, vars: EmailVars, html = false): string {
   const orderNumber = vars.orderNumber;
   const templateVars: EmailVars = {
     ...vars,
-    first_name: vars.first_name ?? vars.customerName,
+    // Every snake_case name the template editor offers must be filled here too,
+    // or it shows in the preview and comes out blank in the real email.
+    customer_name: vars.customer_name ?? vars.customerName,
+    first_name: vars.first_name ?? firstName(vars.customerName),
     order_number: vars.order_number ?? (typeof orderNumber === "string" ? orderNumber.replace(/^#/, "") : orderNumber),
     request_number: vars.request_number ?? vars.requestNumber,
     returned_items: vars.returned_items ?? vars.items,
+    return_items: vars.return_items ?? vars.items,
+    company_name: vars.company_name ?? vars.storeName,
+    support_email: vars.support_email ?? vars.supportEmail,
+    returns_url: vars.returns_url ?? vars.returnsUrl,
+    label_link: vars.label_link ?? vars.labelLink,
+    tracking_link: vars.tracking_link ?? vars.trackingLink,
+    payment_link: vars.payment_link ?? vars.paymentLink,
     refund_amount: vars.refund_amount ?? vars.refundAmount,
     return_fee: vars.return_fee ?? vars.returnFee,
     refund_summary: vars.refund_summary ?? vars.refundSummary,

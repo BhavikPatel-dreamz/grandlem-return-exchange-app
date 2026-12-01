@@ -169,7 +169,7 @@ export const action = async ({ request }: ActionFunctionArgs) => {
         else delete methods[market];
 
         const address = Object.fromEntries(
-          ["name", "company", "address1", "address2", "city", "zip", "country", "phone"].map((field) => [
+          ["name", "company", "address1", "address2", "city", "state", "zip", "country", "phone"].map((field) => [
             field,
             String(formData.get(`${field}_${market}`) || "").trim(),
           ]),
@@ -1576,7 +1576,7 @@ export function SettingsView() {
                         />
                       </div>
 
-                      {/* Row 4: City, Postal code, Country */}
+                      {/* Row 4: City, State, Postal code, Country */}
                       <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(160px, 1fr))", gap: 14 }}>
                         <div>
                           <label htmlFor={`city_${market}`} style={{ display: "block", fontSize: 12.5, fontWeight: 600, color: "#374151", marginBottom: 6 }}>
@@ -1588,6 +1588,21 @@ export function SettingsView() {
                             name={`city_${market}`}
                             defaultValue={address.city || ""}
                             placeholder="e.g. Stockholm"
+                            className="returbo-detail-input"
+                            style={{ width: "100%", height: 38 }}
+                          />
+                        </div>
+
+                        <div>
+                          <label htmlFor={`state_${market}`} style={{ display: "block", fontSize: 12.5, fontWeight: 600, color: "#374151", marginBottom: 6 }}>
+                            State / province
+                          </label>
+                          <input
+                            id={`state_${market}`}
+                            type="text"
+                            name={`state_${market}`}
+                            defaultValue={address.state || ""}
+                            placeholder="e.g. NY (US)"
                             className="returbo-detail-input"
                             style={{ width: "100%", height: 38 }}
                           />

@@ -37,7 +37,12 @@ export function emailLogoSrc(shop: string, layout: EmailLayout): string {
 export async function buildShopEmail(shop: string, templateBody: string, vars: EmailVars) {
   const settings = await getOrCreateSettings(shop);
   const layout = getEmailLayout(settings);
-  const allVars: EmailVars = { storeName: layout.storeName, returnsUrl: storefrontReturnsUrl(shop), ...vars };
+  const allVars: EmailVars = {
+    storeName: layout.storeName,
+    returnsUrl: storefrontReturnsUrl(shop),
+    supportEmail: settings.emailFrom || "",
+    ...vars,
+  };
   const bodyHtml = renderTemplateHtml(templateBody, allVars);
   const html = renderEmailDocument({ layout, bodyHtml, vars: allVars, logoSrc: emailLogoSrc(shop, layout) });
   return { settings, html, text: htmlToText(bodyHtml), vars: allVars };

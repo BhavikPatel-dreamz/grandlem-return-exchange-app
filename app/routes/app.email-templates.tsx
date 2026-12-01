@@ -418,6 +418,7 @@ function toHexColor(color: string, fallback: string = "#000000"): string {
 
 const USEFUL_KEYWORDS = [
   { tag: "{first_name}", desc: "Customer's first name (e.g. John)" },
+  { tag: "{customer_name}", desc: "Customer's full name (e.g. John Smith)" },
   { tag: "{order_number}", desc: "Shopify order number (e.g. #1026)" },
   { tag: "{request_number}", desc: "Return request number (e.g. GLM-1026)" },
   { tag: "{company_name}", desc: "Your store name" },
@@ -580,6 +581,7 @@ function generateSampleEmailHtml(body: string, data: any): string {
     refund_summary: "Refund amount: €190.00 (items €200.00 minus return shipping fee €10.00)",
     items: "1x Classic Navy Jacket (M), 1x Linen White Shirt (L)",
     returned_items: "1x Classic Navy Jacket (M), 1x Linen White Shirt (L)",
+    return_items: "1x Classic Navy Jacket (M), 1x Linen White Shirt (L)",
     reason: "Size too large",
     amount: "€149.00",
     payment_link: "https://grandlemar.com/pay/exchange-1026",
