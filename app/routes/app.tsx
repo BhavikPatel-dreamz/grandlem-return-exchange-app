@@ -4,6 +4,7 @@ import { boundary } from "@shopify/shopify-app-react-router/server";
 import { AppProvider } from "@shopify/shopify-app-react-router/react";
 
 import { authenticate } from "../shopify.server";
+import { SubmitPending } from "../components/admin/SubmitPending";
 import "../styles/grandlemar.css";
 
 export const loader = async ({ request }: LoaderFunctionArgs) => {
@@ -22,6 +23,7 @@ export default function App() {
         <s-link href="/app/returns">Returns</s-link>
         <s-link href="/app/settings">Settings</s-link>
       </s-app-nav>
+      <SubmitPending />
       <Outlet />
     </AppProvider>
   );

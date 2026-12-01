@@ -625,7 +625,7 @@ export default function ReturnDetailPage() {
             {rr.type !== "exchange" && REVIEWABLE_STATUSES.includes(rr.status) && (
               <Form method="post" style={{ display: "inline" }}>
                 <input type="hidden" name="_action" value="approve" />
-                <button type="submit" className="returbo-btn-primary" disabled={isApproving} aria-busy={isApproving}>
+                <button type="submit" className="returbo-btn-primary" data-own-pending disabled={isApproving} aria-busy={isApproving}>
                   {isApproving ? (
                     <span className="returbo-inline-loading">Approving...</span>
                   ) : (
