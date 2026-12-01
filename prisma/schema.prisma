@@ -275,6 +275,9 @@ model ReturnLabel {
   shippyproOrderId String?
   service       String?
   labelUrl      String?
+  // Base64 PDF when ShippyPro returns the label file itself instead of a link;
+  // labelUrl then points at the app's signed /label/:id route.
+  labelPdf      String?
   qrCodeUrl     String?
   trackingNumber String?
   trackingUrl   String?

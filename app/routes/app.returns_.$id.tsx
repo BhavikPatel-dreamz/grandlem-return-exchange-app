@@ -6,7 +6,7 @@ import { authenticate } from "../shopify.server";
 import { boundary } from "@shopify/shopify-app-react-router/server";
 import prisma from "../db.server";
 import { GrandLeMarHeader } from "../components/admin/GrandLeMarHeader";
-import { confirmNoShipment, createReturnLabel, fetchWarehouseAddress, previewReturnShipment, voidReturnLabel } from "../services/shippypro.server";
+import { confirmNoShipment, createReturnLabel, fetchWarehouseAddress, previewReturnShipment, repairInlineLabel, voidReturnLabel } from "../services/shippypro.server";
 import { RETRYABLE_LABEL_STATUSES } from "../services/label-status";
 import { applyReplacementVariants, createExchangePaymentLink } from "../services/exchanges.server";
 import { sendEventEmail } from "../services/email.server";
@@ -20,6 +20,12 @@ export const loader = async ({ request, params }: LoaderFunctionArgs) => {
   const { session, admin } = await authenticate.admin(request);
   const shop = session.shop;
   const id = params.id!;
+  // Fix labels saved with the PDF file in labelUrl (shows as a 404 link otherwise).
+  const found = await prisma.returnRequest.findFirst({
+    where: { shop, OR: [{ id }, { orderNumber: id }, { shopifyOrderId: id }] },
+    select: { id: true },
+  });
+  if (found) await repairInlineLabel(found.id).catch(() => null);
   const rr = await prisma.returnRequest.findFirst({
     where: {
       shop,
@@ -177,7 +183,9 @@ export const loader = async ({ request, params }: LoaderFunctionArgs) => {
   const testMode = isTestShop(shop) ? { liveLabels: liveTestLabelsEnabled() } : null;
   const refundPreview = await calculateRefundPreview(shop, rr.id).catch(() => null);
 
-  return { rr: { ...rr, items, customerName }, itemImages, carrierName, warehouseAddress, testMode, refundPreview };
+  // The label PDF itself stays on the server; the page only needs its link.
+  const label = rr.label ? { ...rr.label, labelPdf: null } : null;
+  return { rr: { ...rr, label, items, customerName }, itemImages, carrierName, warehouseAddress, testMode, refundPreview };
 };
 
 type ApprovalEmailRequest = {
@@ -193,6 +201,7 @@ type ApprovalEmailRequest = {
 async function sendApprovedReturnEmail(shop: string, rr: ApprovalEmailRequest) {
   if (!rr.customerEmail) return { ok: false, error: "Customer email is missing" };
 
+  await repairInlineLabel(rr.id).catch(() => null);
   let label = await prisma.returnLabel.findUnique({ where: { returnRequestId: rr.id } });
   if (!label || label.status === "failed" || label.status === "voided" || !label.labelUrl) {
     const generated = await createReturnLabel(rr.id);

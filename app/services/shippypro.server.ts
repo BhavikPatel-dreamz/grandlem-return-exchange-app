@@ -7,6 +7,7 @@ import { sendEmail } from "./email.server";
 import { emailRecipientFor, isTestShop, liveLabelBlockedReason } from "./test-mode.server";
 import { RETRYABLE_LABEL_STATUSES } from "./label-status";
 import { lockReturnFee } from "./refunds.server";
+import { isHttpUrl, labelDownloadUrl, pdfBase64From } from "./label-link.server";
 import { isCountryCode, toCountryCode } from "./country-code";
 
 const DEFAULT_SHIPPYPRO_URL = "https://api.shippypro.com/v1";
@@ -511,7 +512,7 @@ async function claimLabelSlot(returnRequestId: string): Promise<{ ok: true } | {
   }
   const claimed = await prisma.returnLabel.updateMany({
     where: { id: existing.id, status: { in: RETRYABLE_LABEL_STATUSES } },
-    data: { status: "sending", shippyproOrderId: null, labelUrl: null, trackingNumber: null, trackingUrl: null },
+    data: { status: "sending", shippyproOrderId: null, labelUrl: null, labelPdf: null, trackingNumber: null, trackingUrl: null },
   });
   if (claimed.count === 1) return { ok: true };
   const current = await prisma.returnLabel.findUnique({ where: { returnRequestId } });
@@ -806,7 +807,9 @@ export async function createReturnLabel(returnRequestId: string): Promise<Create
   try {
     const data = shipResult.data?.result || shipResult.data;
     const shippyproOrderId = data?.NewOrderID ? String(data.NewOrderID) : null;
-    const labelUrl = firstLabelUrl(data);
+    const labelPdf = firstLabelPdf(data);
+    // A real link wins; an inline PDF is served from the app's signed /label route.
+    const labelUrl = firstLabelUrl(data) ?? (labelPdf ? labelDownloadUrl(rr.id) : null);
     const trackingNumber = data?.TrackingNumber || data?.tracking_number;
     const trackingUrl = data?.TrackingExternalLink || data?.TrackingURL || data?.tracking_url;
 
@@ -818,6 +821,7 @@ export async function createReturnLabel(returnRequestId: string): Promise<Create
         shippyproOrderId,
         service: routing!.service ?? null,
         labelUrl: labelUrl ?? null,
+        labelPdf: labelPdf ?? null,
         trackingNumber: trackingNumber ?? null,
         trackingUrl: trackingUrl ?? null,
         // No label and no shipment id: we cannot tell whether a shipment exists.
@@ -854,12 +858,37 @@ export async function createReturnLabel(returnRequestId: string): Promise<Create
  * Label link from a Ship response. Every candidate field is checked: ShippyPro
  * can send `PDF` as an empty list while the link is in `LabelURL`.
  */
+const LABEL_FIELDS = (data: any) => [data?.PDF, data?.LabelURL, data?.LabelUrl, data?.label_url, data?.label, data?.Label];
+
 export function firstLabelUrl(data: any): string | null {
-  const candidates = [data?.PDF, data?.LabelURL, data?.LabelUrl, data?.label_url, data?.label, data?.Label];
-  for (const value of candidates.flat()) {
-    if (typeof value === "string" && value.trim()) return value.trim();
+  for (const value of LABEL_FIELDS(data).flat()) {
+    if (typeof value === "string" && isHttpUrl(value)) return value.trim();
   }
   return null;
+}
+
+/** The label file itself, when ShippyPro sends the PDF (base64) instead of a link. */
+export function firstLabelPdf(data: any): string | null {
+  for (const value of LABEL_FIELDS(data).flat()) {
+    const pdf = typeof value === "string" ? pdfBase64From(value) : null;
+    if (pdf) return pdf;
+  }
+  return null;
+}
+
+/**
+ * Labels saved before inline PDFs were handled have the base64 file in
+ * labelUrl. Move it to labelPdf and point labelUrl at the signed download link.
+ */
+export async function repairInlineLabel(returnRequestId: string): Promise<void> {
+  const label = await prisma.returnLabel.findUnique({ where: { returnRequestId } });
+  if (!label?.labelUrl || isHttpUrl(label.labelUrl)) return;
+  const pdf = pdfBase64From(label.labelUrl);
+  if (!pdf) return;
+  await prisma.returnLabel.update({
+    where: { returnRequestId },
+    data: { labelPdf: pdf, labelUrl: labelDownloadUrl(returnRequestId) },
+  });
 }
 
 /** Short, readable version of a ShippyPro reply for admin error messages. */

@@ -418,6 +418,20 @@ describe("createReturnLabel", () => {
     expect(state.returnLabels[0]).toMatchObject({ status: "created", labelUrl: "https://labels.example/999.pdf" });
   });
 
+  it("stores a label sent as a base64 PDF and links to the signed /label route", async () => {
+    const pdf = Buffer.from("%PDF-1.4 test label").toString("base64");
+    state.shippypro.Ship = () => ({ Result: "OK", NewOrderID: 777, PDF: [pdf], TrackingNumber: "T777" });
+    const { createReturnLabel } = await import("../app/services/shippypro.server");
+    expect((await createReturnLabel("rr_1")).ok).toBe(true);
+    const saved = state.returnLabels[0];
+    expect(saved).toMatchObject({ status: "created", labelPdf: pdf });
+    expect(saved.labelUrl).toMatch(/\/label\/rr_1\?t=[\w-]+$/);
+    const { verifyLabelLinkSignature } = await import("../app/services/label-link.server");
+    const signature = new URL(saved.labelUrl, "https://app.example").searchParams.get("t");
+    expect(verifyLabelLinkSignature("rr_1", signature)).toBe(true);
+    expect(verifyLabelLinkSignature("rr_2", signature)).toBe(false);
+  });
+
   it("records ShippyPro's reply when no label link is found", async () => {
     state.shippypro.Ship = () => ({ Result: "OK", NewOrderID: 888, PDF: [] });
     const { createReturnLabel } = await import("../app/services/shippypro.server");
