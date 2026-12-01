@@ -313,15 +313,22 @@ export async function fetchOrderShippingAddress(shop: string, shopifyOrderId: st
           shippingAddress {
             name address1 address2 city zip country countryCodeV2 province provinceCode phone
           }
+          billingAddress { phone }
+          phone
+          customer { defaultPhoneNumber { phoneNumber } }
           email
         }
       }`,
       { variables: { id } },
     );
     const json = await response.json();
-    const address = json?.data?.order?.shippingAddress;
+    const order = json?.data?.order;
+    const address = order?.shippingAddress;
+    // ShippyPro needs a sender phone; guest checkouts often leave it off the shipping address.
+    const phone = address?.phone || order?.billingAddress?.phone || order?.phone
+      || order?.customer?.defaultPhoneNumber?.phoneNumber || "";
     return address
-      ? { ...address, country: address.countryCodeV2 || address.country, state: address.provinceCode || address.province }
+      ? { ...address, phone, country: address.countryCodeV2 || address.country, state: address.provinceCode || address.province }
       : null;
   } catch {
     return null;
@@ -698,7 +705,9 @@ export async function buildReturnShipment(rr: ReturnRequestForLabel): Promise<Re
         state: shippingAddress?.state || "",
         zip: shippingAddress?.zip || "",
         country: toCountryCode(shippingAddress?.country),
-        phone: shippingAddress?.phone || "",
+        // Last resort: the return warehouse phone, so a label can still be made
+        // when the order has no phone anywhere (carrier contact only).
+        phone: shippingAddress?.phone || warehouse["phone"] || "",
         email: rr.customerEmail || "",
       },
       parcels,
