@@ -358,7 +358,6 @@ export function ReturnReasonsSection({ reasons }: ReturnReasonsSectionProps) {
                   }}
                 >
                   <span>🇺🇸 English (US)</span>
-                  <span style={{ fontSize: 10, color: "#9ca3af" }}>▼</span>
                 </div>
               </div>
 

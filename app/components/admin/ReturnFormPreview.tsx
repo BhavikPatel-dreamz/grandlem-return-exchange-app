@@ -237,7 +237,7 @@ export function ReturnFormPreview({
                     height: 36,
                     borderRadius: 5,
                     overflow: "hidden",
-                    background: "#fdf2f4",
+                    background: "#f3f4f6",
                     border: "1px solid #fce7ec",
                     flexShrink: 0,
                     display: "flex",

@@ -112,7 +112,7 @@ function EmptyReturnsIllustration() {
   return (
     <svg width="180" height="130" viewBox="0 0 180 130" fill="none" xmlns="http://www.w3.org/2000/svg">
       {/* Top pink/red sparkle */}
-      <path d="M72 10C72 15 76 17 80 17C76 17 72 19 72 24C72 19 68 17 64 17C68 17 72 15 72 10Z" fill="#DE4066" />
+      <path d="M72 10C72 15 76 17 80 17C76 17 72 19 72 24C72 19 68 17 64 17C68 17 72 15 72 10Z" fill="#181818" />
 
       {/* Right gray sparkle */}
       <path d="M152 46C152 50 155 52 159 52C155 52 152 54 152 58C152 54 149 52 145 52C149 52 152 50 152 46Z" stroke="#64748B" strokeWidth="1.5" strokeLinejoin="round" />
@@ -132,10 +132,10 @@ function EmptyReturnsIllustration() {
       <line x1="52" y1="79" x2="68" y2="79" stroke="#CBD5E1" strokeWidth="1.5" strokeLinecap="round" />
 
       {/* Magnifying glass handle */}
-      <line x1="130" y1="94" x2="152" y2="114" stroke="#DE4066" strokeWidth="6.5" strokeLinecap="round" />
+      <line x1="130" y1="94" x2="152" y2="114" stroke="#181818" strokeWidth="6.5" strokeLinecap="round" />
 
       {/* Magnifying glass circle with white 0 */}
-      <circle cx="112" cy="76" r="23" fill="#DE4066" stroke="#FFFFFF" strokeWidth="4" />
+      <circle cx="112" cy="76" r="23" fill="#181818" stroke="#FFFFFF" strokeWidth="4" />
       <text x="112" y="83" textAnchor="middle" fill="#FFFFFF" fontSize="18" fontWeight="800" fontFamily="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif">0</text>
     </svg>
   );

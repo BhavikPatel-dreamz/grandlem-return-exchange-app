@@ -33,7 +33,7 @@ export const DEFAULT_EMAIL_LAYOUT: EmailLayout = {
   storeName: "Grand Le Mar",
   headerBgColor: "#ffffff",
   headerTextColor: "#111827",
-  accentColor: "#de4066",
+  accentColor: "#181818",
   footerText:
     "Questions about your return? Just reply to this email.\n© {{current_year}} {{storeName}}. All rights reserved.",
   footerBgColor: "#f9fafb",

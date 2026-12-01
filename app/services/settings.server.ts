@@ -146,10 +146,10 @@ export type ReturnFormCustomization = {
 };
 
 export const DEFAULT_RETURN_FORM_CUSTOMIZATION: ReturnFormCustomization = {
-  primaryColor: "#de4066",
+  primaryColor: "#181818",
   primaryTextColor: "#121212",
   textColor: "#ffffff",
-  secondaryBgColor: "#fff7f8",
+  secondaryBgColor: "#f3f4f6",
   showLogo: true,
   showStoreName: true,
   logoUrl: "",
