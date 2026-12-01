@@ -582,7 +582,13 @@ export async function buildReturnShipment(rr: ReturnRequestForLabel): Promise<Re
       Math.max(settings.returnDeadlineDays, settings.exchangeDeadlineDays) + 60,
     );
     routing = routingDecision(original, settings, rr.market);
-    if (!routing.carrierId) throw new Error("No carrier available for routing");
+    if (!routing.carrierId) {
+      const market = (rr.market || "DEFAULT").toUpperCase();
+      throw new Error(
+        `No return carrier is set for market ${market}, and the original shipment was not found in ShippyPro. ` +
+        `Choose a carrier for ${market} (or Default) in Settings → Integrations → Return labels and routing, then try again.`,
+      );
+    }
 
     const carrier = await prisma.carrier.findUnique({
       where: { shop_shippyproCarrierId: { shop: rr.shop, shippyproCarrierId: routing.carrierId } },
