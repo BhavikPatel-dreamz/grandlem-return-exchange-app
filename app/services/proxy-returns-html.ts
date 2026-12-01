@@ -338,6 +338,8 @@ details.glr-card > .glr-card { border: 0; padding: 0; }
 .glr-refund-banner-left { display: flex; align-items: center; gap: 12px; font-size: 16px; font-weight: 700; color: #0f172a; }
 .glr-refund-banner-icon { display: flex; align-items: center; justify-content: center; color: #de4066; flex-shrink: 0; }
 .glr-refund-banner-amount { font-size: 20px; font-weight: 800; color: #de4066; }
+.glr-refund-breakdown { padding: 4px 24px 0 24px; font-size: 13.5px; color: #475569; }
+.glr-refund-breakdown-row { display: flex; justify-content: space-between; padding: 3px 0; }
 .glr-refund-disclaimer { font-size: 12.5px; color: #64748b; margin: 8px 0 24px 0; text-align: left; line-height: 1.4; }
 
 .glr-confirm-btn { width: 100%; height: 48px; background: var(--glr-primary, #e52b5a); color: var(--glr-btn-text, #ffffff); border: none; border-radius: 12px; font-size: 15px; font-weight: 700; cursor: pointer; transition: background 0.15s ease, transform 0.15s ease; box-shadow: 0 4px 12px rgba(0, 0, 0, 0.15); font-family: inherit; -webkit-appearance: none; appearance: none; display: flex; align-items: center; justify-content: center; }

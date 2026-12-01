@@ -3,12 +3,17 @@ import prisma from "../db.server";
 import { unauthenticated } from "../shopify.server";
 import { getOrCreateSettings } from "./settings.server";
 import { sendEventEmail } from "./email.server";
+import { computeReturnFee } from "./return-fee";
 
 export type RefundPreview = {
   currency: string;
   items: { returnItemId: string; title: string | null; quantity: number; unitAmount: number; lineAmount: number }[];
   subtotal: number;
   shipping: number;
+  /** Return shipping fee deducted from the refund. */
+  returnFee: number;
+  /** true once the label exists and the fee is locked in; false = estimate. */
+  returnFeeFinal: boolean;
   total: number;
 };
 
@@ -30,6 +35,7 @@ export async function calculateRefundPreview(shop: string, returnRequestId: stri
     query OrderForRefund($id: ID!) {
       order(id: $id) {
         currencyCode
+        totalPriceSet { shopMoney { amount } }
         totalShippingPriceSet { shopMoney { amount } }
         lineItems(first: 100) {
           edges {
@@ -73,13 +79,21 @@ export async function calculateRefundPreview(shop: string, returnRequestId: stri
 
   const shipping = settings.refundShippingCost ? Number(order.totalShippingPriceSet?.shopMoney?.amount || 0) : 0;
   // Only include shipping if all original items are being refunded is too strict; use setting as provided.
-  const total = Math.round((subtotal + shipping) * 100) / 100;
+  const returnFeeFinal = rr.returnFeeAmount !== null && rr.returnFeeAmount !== undefined;
+  const returnFee = rr.type !== "return"
+    ? 0
+    : returnFeeFinal
+      ? Math.min(rr.returnFeeAmount!, subtotal + shipping)
+      : computeReturnFee(settings, Number(order.totalPriceSet?.shopMoney?.amount || 0), subtotal);
+  const total = Math.max(0, Math.round((subtotal + shipping - returnFee) * 100) / 100);
 
   return {
     currency: order.currencyCode,
     items,
     subtotal: Math.round(subtotal * 100) / 100,
     shipping: Math.round(shipping * 100) / 100,
+    returnFee: Math.round(returnFee * 100) / 100,
+    returnFeeFinal,
     total,
   };
 }
@@ -192,4 +206,47 @@ export async function autoRefundIfEligible(shop: string, returnRequestId: string
   const allApproved = rr.items.every((it) => it.inspection?.condition === "OK");
   if (!allApproved) return;
   await issueRefund(shop, returnRequestId).catch(() => null);
+}
+
+/**
+ * Lock in the return shipping fee once the return label exists. Until then the
+ * customer and the admin only see an estimate; after this the fee is final.
+ * Idempotent: a fee already locked is kept.
+ */
+export async function lockReturnFee(shop: string, returnRequestId: string): Promise<number | null> {
+  const rr = await prisma.returnRequest.findFirst({
+    where: { id: returnRequestId, shop },
+    select: { type: true, returnFeeAmount: true },
+  });
+  if (!rr || rr.type !== "return") return null;
+  if (rr.returnFeeAmount !== null) return rr.returnFeeAmount;
+  const preview = await calculateRefundPreview(shop, returnRequestId);
+  if (!preview) return null;
+  await prisma.returnRequest.update({
+    where: { id: returnRequestId },
+    data: { returnFeeAmount: preview.returnFee },
+  });
+  return preview.returnFee;
+}
+
+/**
+ * Refund variables for the approval email (sent with the label, so the fee is
+ * final by then). Empty strings when nothing is deducted or it is not a refund.
+ */
+export async function refundEmailVars(
+  shop: string,
+  returnRequestId: string,
+): Promise<{ refundAmount: string; returnFee: string; refundSummary: string }> {
+  const empty = { refundAmount: "", returnFee: "", refundSummary: "" };
+  const preview = await calculateRefundPreview(shop, returnRequestId).catch(() => null);
+  if (!preview) return empty;
+  const money = (n: number) => `${n.toFixed(2)} ${preview.currency}`;
+  const refundAmount = money(preview.total);
+  if (preview.returnFee <= 0) return { ...empty, refundAmount };
+  const returnFee = money(preview.returnFee);
+  return {
+    refundAmount,
+    returnFee,
+    refundSummary: `Refund amount: ${refundAmount} (items ${money(preview.subtotal + preview.shipping)} minus return shipping fee ${returnFee})`,
+  };
 }

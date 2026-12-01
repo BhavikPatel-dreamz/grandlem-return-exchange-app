@@ -11,7 +11,7 @@ import { RETRYABLE_LABEL_STATUSES } from "../services/label-status";
 import { applyReplacementVariants, createExchangePaymentLink } from "../services/exchanges.server";
 import { sendEventEmail } from "../services/email.server";
 import { performRestock } from "../services/restock.server";
-import { issueRefund } from "../services/refunds.server";
+import { calculateRefundPreview, issueRefund, refundEmailVars } from "../services/refunds.server";
 import { createReplacementOrder } from "../services/replacement.server";
 import { decodeReason } from "../services/return-reasons.server";
 import { isTestShop, liveTestLabelsEnabled } from "../services/test-mode.server";
@@ -175,7 +175,9 @@ export const loader = async ({ request, params }: LoaderFunctionArgs) => {
   }));
 
   const testMode = isTestShop(shop) ? { liveLabels: liveTestLabelsEnabled() } : null;
-  return { rr: { ...rr, items, customerName }, itemImages, carrierName, warehouseAddress, testMode };
+  const refundPreview = await calculateRefundPreview(shop, rr.id).catch(() => null);
+
+  return { rr: { ...rr, items, customerName }, itemImages, carrierName, warehouseAddress, testMode, refundPreview };
 };
 
 type ApprovalEmailRequest = {
@@ -209,6 +211,7 @@ async function sendApprovedReturnEmail(shop: string, rr: ApprovalEmailRequest) {
       items: (rr.items ?? []).map((it) => it.title).filter(Boolean).join(", "),
       labelLink: label.labelUrl,
       trackingLink: label.trackingUrl || "",
+      ...(rr.type === "return" ? await refundEmailVars(shop, rr.id) : {}),
     });
     if (!result.ok) return { ok: false, error: "Approval email delivery failed" };
   } catch (error) {
@@ -488,7 +491,7 @@ function formatDateTime(value: string | Date) {
 }
 
 export default function ReturnDetailPage() {
-  const { rr, itemImages = {}, carrierName, warehouseAddress, testMode } = useLoaderData<typeof loader>();
+  const { rr, itemImages = {}, carrierName, warehouseAddress, testMode, refundPreview } = useLoaderData<typeof loader>();
   const actionData = useActionData<typeof action>();
   const navigation = useNavigation();
   const isApproving = navigation.state !== "idle" && navigation.formData?.get("_action") === "approve";
@@ -1220,6 +1223,36 @@ export default function ReturnDetailPage() {
                 <p style={{ fontSize: 13, color: "#6b7280", marginBottom: 18 }}>
                   No refunds have been processed for this return request yet.
                 </p>
+              )}
+
+              {refundPreview && (
+                <div style={{ border: "1px solid #e5e7eb", borderRadius: 8, padding: 12, marginBottom: 16, fontSize: 13, color: "#374151" }}>
+                  <div style={{ display: "flex", justifyContent: "space-between", padding: "2px 0" }}>
+                    <span>Items</span>
+                    <span>{refundPreview.subtotal.toFixed(2)} {refundPreview.currency}</span>
+                  </div>
+                  {refundPreview.shipping > 0 && (
+                    <div style={{ display: "flex", justifyContent: "space-between", padding: "2px 0" }}>
+                      <span>Original shipping</span>
+                      <span>{refundPreview.shipping.toFixed(2)} {refundPreview.currency}</span>
+                    </div>
+                  )}
+                  {refundPreview.returnFee > 0 && (
+                    <div style={{ display: "flex", justifyContent: "space-between", padding: "2px 0" }}>
+                      <span>Return shipping fee {refundPreview.returnFeeFinal ? "" : "(estimate)"}</span>
+                      <span>− {refundPreview.returnFee.toFixed(2)} {refundPreview.currency}</span>
+                    </div>
+                  )}
+                  <div style={{ display: "flex", justifyContent: "space-between", padding: "6px 0 0 0", marginTop: 4, borderTop: "1px solid #f3f4f6", fontWeight: 600, color: "#111827" }}>
+                    <span>{refundPreview.returnFeeFinal ? "Final refund" : "Estimated refund"}</span>
+                    <span>{refundPreview.total.toFixed(2)} {refundPreview.currency}</span>
+                  </div>
+                  {!refundPreview.returnFeeFinal && refundPreview.returnFee > 0 && (
+                    <div style={{ color: "#6b7280", fontSize: 12, marginTop: 4 }}>
+                      The return shipping fee becomes final when the return label is created.
+                    </div>
+                  )}
+                </div>
               )}
 
               <Form method="post" style={{ borderTop: "1px solid #f3f4f6", paddingTop: 16 }}>

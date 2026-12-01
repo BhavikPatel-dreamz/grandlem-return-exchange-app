@@ -98,6 +98,9 @@ export function renderTemplate(str: string, vars: EmailVars, html = false): stri
     order_number: vars.order_number ?? (typeof orderNumber === "string" ? orderNumber.replace(/^#/, "") : orderNumber),
     request_number: vars.request_number ?? vars.requestNumber,
     returned_items: vars.returned_items ?? vars.items,
+    refund_amount: vars.refund_amount ?? vars.refundAmount,
+    return_fee: vars.return_fee ?? vars.returnFee,
+    refund_summary: vars.refund_summary ?? vars.refundSummary,
     current_year: vars.current_year ?? new Date().getFullYear(),
   };
   return str.replace(/\{\{\s*(\w+)\s*\}\}/g, (_, key) => {
@@ -143,6 +146,9 @@ export const SAMPLE_EMAIL_VARS: EmailVars = {
   reason: "The item shows signs of wear",
   amount: "49.00",
   paymentLink: "https://example.com/pay",
+  refundAmount: "190.00 EUR",
+  returnFee: "10.00 EUR",
+  refundSummary: "Refund amount: 190.00 EUR (items 200.00 EUR minus return shipping fee 10.00 EUR)",
 };
 
 /**

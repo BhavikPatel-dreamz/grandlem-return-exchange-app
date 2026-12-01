@@ -27,6 +27,8 @@ export type PortalLineItem = {
   collectionIds: string[];
   excluded: boolean;
   variantPrice?: string | null;
+  /** What the customer actually paid per unit, after discounts. */
+  paidUnitPrice?: number | null;
   variantImage?: { url: string; altText: string | null } | null;
 };
 
@@ -42,6 +44,9 @@ export type PortalOrderResult = {
     fulfillmentStatus: string | null;
     lineItems: PortalLineItem[];
     market?: string | null;
+    currencyCode?: string | null;
+    /** Total order value (shop currency), used for the % return fee. */
+    totalPrice?: number | null;
     fulfillmentLocationId?: string | null;
   };
   eligibleLineItemIds: string[];
@@ -101,6 +106,12 @@ async function requestedQuantities(shop: string, orderId: string): Promise<Map<s
 }
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
+function moneyAmount(set: any): number | null {
+  const n = Number(set?.shopMoney?.amount);
+  return Number.isFinite(n) ? n : null;
+}
+
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
 function mapLineItems(node: any, requested: Map<string, number>): PortalLineItem[] {
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   return (node.lineItems?.edges ?? []).map((e: any) => {
@@ -121,6 +132,7 @@ function mapLineItems(node: any, requested: Map<string, number>): PortalLineItem
       collectionIds: (n.variant?.product?.collections?.edges ?? []).map((c: any) => c.node.id),
       excluded: remaining === 0,
       variantPrice: n.variant?.price ?? null,
+      paidUnitPrice: moneyAmount(n.discountedUnitPriceSet),
       variantImage: n.variant?.image ? { url: n.variant.image.url, altText: n.variant.image.altText } : null,
     };
   });
@@ -137,6 +149,8 @@ const ORDER_QUERY = `#graphql
           customer { firstName lastName }
           createdAt
           displayFulfillmentStatus
+          currencyCode
+          totalPriceSet { shopMoney { amount } }
           shippingAddress { name countryCodeV2 }
           fulfillmentOrders(first: 10) {
             edges {
@@ -153,6 +167,7 @@ const ORDER_QUERY = `#graphql
                 quantity
                 currentQuantity
                 unfulfilledQuantity
+            discountedUnitPriceSet { shopMoney { amount } }
                 variant {
                   id
                   price
@@ -271,6 +286,8 @@ async function validateOrderNode(
       fulfillmentStatus,
       lineItems,
       market: node.shippingAddress?.countryCodeV2 ?? null,
+      currencyCode: node.currencyCode ?? null,
+      totalPrice: moneyAmount(node.totalPriceSet),
       fulfillmentLocationId,
     },
     eligibleLineItemIds,
@@ -306,6 +323,8 @@ const ORDER_BY_ID_QUERY = `#graphql
       customer { id firstName lastName }
       createdAt
       displayFulfillmentStatus
+      currencyCode
+      totalPriceSet { shopMoney { amount } }
       shippingAddress { name countryCodeV2 }
       lineItems(first: 50) {
         edges {
@@ -315,6 +334,7 @@ const ORDER_BY_ID_QUERY = `#graphql
             quantity
             currentQuantity
             unfulfilledQuantity
+            discountedUnitPriceSet { shopMoney { amount } }
             variant {
               id
               price
@@ -487,6 +507,8 @@ export async function lookupAndValidateOrderBasic(
       fulfillmentStatus,
       lineItems,
       market: node.shippingAddress?.countryCodeV2 ?? null,
+      currencyCode: node.currencyCode ?? null,
+      totalPrice: moneyAmount(node.totalPriceSet),
     },
     eligibleLineItemIds: lineItems.filter((li) => li.quantity > 0).map((li) => li.id),
     deadline: new Date().toISOString(),
@@ -544,6 +566,8 @@ export async function lookupOrderForCustomerBasic(
       fulfillmentStatus,
       lineItems,
       market: node.shippingAddress?.countryCodeV2 ?? null,
+      currencyCode: node.currencyCode ?? null,
+      totalPrice: moneyAmount(node.totalPriceSet),
     },
     eligibleLineItemIds: lineItems.filter((li) => li.quantity > 0).map((li) => li.id),
     deadline: new Date().toISOString(),

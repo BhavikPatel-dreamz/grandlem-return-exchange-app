@@ -82,6 +82,8 @@ export const loader = async ({ request }: LoaderFunctionArgs) => {
       autoApproveRequests: settings.autoApproveRequests,
       autoRefundOnInspection: settings.autoRefundOnInspection,
       refundShippingCost: settings.refundShippingCost,
+      returnFeeType: settings.returnFeeType,
+      returnFeeValue: settings.returnFeeValue,
       claimRequiresPhoto: settings.claimRequiresPhoto,
       claimMinPhotos: settings.claimMinPhotos,
       claimMinCommentLength: settings.claimMinCommentLength,
@@ -124,6 +126,8 @@ export const action = async ({ request }: ActionFunctionArgs) => {
         exchangeDeadlineDays: deadlineDaysFromForm(formData, "exchangeDeadline"),
         autoRefundOnInspection: formData.get("autoRefundOnInspection") === "on",
         refundShippingCost: formData.get("refundShippingCost") === "on",
+        returnFeeType: String(formData.get("returnFeeType") || "none"),
+        returnFeeValue: Number(formData.get("returnFeeValue") || 0),
         claimRequiresPhoto: formData.get("claimRequiresPhoto") === "on",
         claimMinPhotos: Number(formData.get("claimMinPhotos")),
         claimMinCommentLength: Number(formData.get("claimMinCommentLength")),
@@ -526,6 +530,29 @@ export function SettingsView() {
                   />
                   <span>Include shipping in refunds</span>
                 </label>
+                <div style={{ display: "flex", gap: 10, flexWrap: "wrap", alignItems: "center", fontSize: 12.5, color: "#374151" }}>
+                  <span>Return shipping fee (deducted from refunds):</span>
+                  <select
+                    name="returnFeeType"
+                    defaultValue={data.settings.returnFeeType}
+                    style={{ height: 30, border: "1px solid #d1d5db", borderRadius: 4, fontSize: 12.5, padding: "0 6px" }}
+                  >
+                    <option value="none">No fee</option>
+                    <option value="fixed">Fixed amount</option>
+                    <option value="percent">% of total order value</option>
+                  </select>
+                  <input
+                    type="number"
+                    name="returnFeeValue"
+                    min="0"
+                    step="0.01"
+                    defaultValue={String(data.settings.returnFeeValue)}
+                    style={{ width: 80, height: 30, textAlign: "center", border: "1px solid #d1d5db", borderRadius: 4, fontSize: 12.5 }}
+                  />
+                  <span style={{ color: "#6b7280" }}>
+                    Customers see an estimate when they request a return; the fee is final once the label is created.
+                  </span>
+                </div>
                 <label style={{ display: "flex", alignItems: "center", gap: 8, fontSize: 13, color: "#374151", cursor: "pointer" }}>
                   <input
                     type="checkbox"
