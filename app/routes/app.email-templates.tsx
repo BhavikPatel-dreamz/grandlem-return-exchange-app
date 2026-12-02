@@ -961,8 +961,6 @@ export default function EmailTemplatesPage() {
                       <path d="M12 2C6.5 2 2 6.5 2 12s4.5 10 10 10c.926 0 1.648-.746 1.648-1.688 0-.437-.18-.835-.437-1.125-.29-.289-.438-.652-.438-1.125a1.64 1.64 0 0 1 1.668-1.668h1.996c3.051 0 5.563-2.512 5.563-5.563C22 6.5 17.5 2 12 2z" />
                     </svg>
                     <h3 style={{ margin: 0, fontSize: 15, fontWeight: 700, color: "#111827" }}>Digital Return Form color palette</h3>
-                    <span style={{ background: "#eff6ff", color: "#2563eb", fontSize: 10, fontWeight: 600, padding: "2px 8px", borderRadius: 9999 }}>Plus</span>
-                    <span style={{ background: "#eff6ff", color: "#2563eb", fontSize: 10, fontWeight: 600, padding: "2px 8px", borderRadius: 9999 }}>Premium</span>
                   </div>
                   <p style={{ margin: "4px 0 16px 0", color: "#6b7280", fontSize: 11.5, lineHeight: 1.45 }}>
                     Customize and adjust the colors to tailor the Digital Return Form to your brand.
