@@ -503,6 +503,7 @@ export default function ReturnDetailPage() {
   const { rr, itemImages = {}, carrierName, warehouseAddress, testMode, refundPreview } = useLoaderData<typeof loader>();
   const actionData = useActionData<typeof action>();
   const navigation = useNavigation();
+  const isIssuingRefund = navigation.state === "submitting" && navigation.formData?.get("_action") === "issue_refund";
   const isApproving = navigation.state !== "idle" && navigation.formData?.get("_action") === "approve";
   const isRetryingApprovalEmail = navigation.state !== "idle" && navigation.formData?.get("_action") === "retry_approval_email";
   const isGeneratingLabel = navigation.state !== "idle" && navigation.formData?.get("_action") === "regenerate_label";
@@ -1298,8 +1299,8 @@ export default function ReturnDetailPage() {
                     />
                   </div>
                 </div>
-                <button type="submit" className="returbo-btn-primary">
-                  Process refund
+                <button type="submit" className="returbo-btn-primary" data-own-pending disabled={isIssuingRefund} aria-busy={isIssuingRefund}>
+                  {isIssuingRefund ? "Processing refund..." : "Process refund"}
                 </button>
               </Form>
             </div>

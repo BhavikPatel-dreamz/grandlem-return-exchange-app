@@ -119,7 +119,7 @@ export async function issueRefund(
   if (!preview) return { ok: false, error: "Could not calculate refund" };
 
   const finalAmount = amountOverride !== undefined && Number.isFinite(amountOverride)
-    ? Math.min(amountOverride, preview.total)
+    ? amountOverride
     : preview.total;
   if (finalAmount < 0) return { ok: false, error: "Invalid refund amount" };
 
@@ -135,10 +135,33 @@ export async function issueRefund(
 
   try {
     const { admin } = await getAdmin(shop);
+    const paymentRes = await admin.graphql(
+      `#graphql
+      query OrderPaymentTransactions($id: ID!) {
+        order(id: $id) {
+          transactions(first: 20) {
+            id
+            kind
+            status
+            gateway
+          }
+        }
+      }`,
+      { variables: { id: rr.shopifyOrderId } },
+    );
+    const paymentJson: any = await paymentRes.json();
+    const paymentTransaction = paymentJson?.data?.order?.transactions
+      ?.find((transaction: any) =>
+        (transaction.kind === "CAPTURE" || transaction.kind === "SALE") &&
+        transaction.status === "SUCCESS" &&
+        transaction.gateway,
+      );
+    if (!paymentTransaction) throw new Error("No successful payment transaction found for this order");
+
     const res = await admin.graphql(
       `#graphql
       mutation RefundCreate($input: RefundInput!) {
-        refundCreate(input: $input) {
+        refundCreate(input: $input) @idempotent(key: "${refundRecord.id}") {
           refund { id }
           userErrors { field message }
         }
@@ -148,6 +171,14 @@ export async function issueRefund(
           input: {
             orderId: rr.shopifyOrderId,
             note: note || "Return refund",
+            notify: true,
+            transactions: [{
+              orderId: rr.shopifyOrderId,
+              parentId: paymentTransaction.id,
+              kind: "REFUND",
+              gateway: paymentTransaction.gateway,
+              amount: finalAmount.toFixed(2),
+            }],
             refundLineItems: preview.items.map((it) => {
               const rrItem = rr.items.find((i) => i.id === it.returnItemId);
               return {
