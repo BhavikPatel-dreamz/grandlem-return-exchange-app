@@ -302,7 +302,7 @@ details.glr-card > .glr-card { border: 0; padding: 0; }
 
 /* Order Summary Page */
 .glr-summary-page { max-width: 680px; margin: 0 auto; padding: 2rem 1rem 4rem; }
-.glr-back-btn { display: inline-flex; align-items: center; gap: 6px; background: #ffffff; border: 1px solid #e5e7eb; border-radius: 9999px; padding: 6px 14px; font-size: 13px; font-weight: 600; color: #0f172a; text-decoration: none; cursor: pointer; transition: all 0.15s ease; margin-bottom: 16px; outline: none; }
+.glr-back-btn { display: inline-flex; align-items: center; align-self: flex-start; width: fit-content !important; max-width: 100%; gap: 6px; background: #ffffff; border: 1px solid #e5e7eb; border-radius: 9999px; padding: 6px 14px; font-size: 13px; font-weight: 600; color: #0f172a; text-decoration: none; cursor: pointer; transition: all 0.15s ease; margin-bottom: 16px; outline: none; }
 .glr-back-btn:hover { border-color: #cbd5e1; background: #f8fafc; }
 .glr-summary-title { font-size: 30px; font-weight: 800; color: #0f172a; margin: 0 0 10px 0; letter-spacing: -0.025em; text-align: left; font-family: inherit; }
 .glr-summary-order { display: flex; align-items: center; gap: 8px; font-size: 14px; color: #64748b; font-weight: 500; margin-bottom: 24px; text-align: left; }

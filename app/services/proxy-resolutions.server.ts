@@ -43,9 +43,9 @@ export function resolutionChoices(
 
   if (requestType === "return") {
     const options: Resolution[] = [];
-    if (!deflect) options.push("refund");
+    options.push("refund");
     if (storeCredit) options.push("store_credit");
-    return { ...base, options, fixed: null, refundDeflected: deflect };
+    return { ...base, options, fixed: null, refundDeflected: false };
   }
 
   // complaint

@@ -137,7 +137,9 @@ const COPY = {
     notEligible: "not eligible",
     noEligibleItems: "No eligible items.",
 changeType: "Change request type",
-     resolutionLegend: "How would you like this settled?",
+    resolutionLegend: "How would you like this settled?",
+    refundMethodLegend: "Choose your refund method",
+    refundMethodLabel: "Refund method",
      resolutionFixed: "This request will be settled as:",
      edit: "Edit",
     resolutions: {
@@ -680,10 +682,10 @@ async function readDetailsValues(formData: FormData): Promise<DetailsValues> {
   return values;
 }
 
-function resolutionLabel(ctx: ProxyContext, r: Resolution, choices: ResolutionChoices): string {
+function resolutionLabel(ctx: ProxyContext, r: Resolution, choices: ResolutionChoices, showBonus = true): string {
   const t = COPY[ctx.lang];
   const base = t.resolutions[r];
-  return r === "store_credit" && choices.storeCreditBonusPercent > 0
+  return showBonus && r === "store_credit" && choices.storeCreditBonusPercent > 0
     ? `${base} (${t.bonus(choices.storeCreditBonusPercent)})`
     : base;
 }
@@ -896,14 +898,20 @@ function detailsScreen(
     })
     .join("\n");
 
-  // 6. Resolution input (hidden if fixed or single option, interactive if multiple options)
+  // 6. Carry the chosen resolution into the final submission.
   let resolutionHtml = "";
-  if (model.choices.fixed) {
+  const resolutionPrompt = result.requestType === "return" ? t.refundMethodLegend : t.resolutionLegend;
+  const chosenResolution = values?.resolution
+    ? pickResolution(model.choices, values.resolution)
+    : model.choices.fixed;
+  if (result.requestType === "return" && chosenResolution) {
+    resolutionHtml = `<input type="hidden" name="resolution" value="${esc(chosenResolution)}">`;
+  } else if (model.choices.fixed) {
     resolutionHtml = `<input type="hidden" name="resolution" value="${esc(model.choices.fixed)}">`;
   } else if (model.choices.options.length > 1) {
     resolutionHtml = `
       <div class="glr-summary-card" style="margin-top:20px;">
-        <h2 class="glr-summary-card-title">${esc(t.resolutionLegend)}</h2>
+        <h2 class="glr-summary-card-title">${esc(resolutionPrompt)}</h2>
         <div style="margin-top:12px;">
           ${radioGroup({
             name: "resolution",
@@ -1026,6 +1034,12 @@ function detailsScreen(
           <div class="glr-details-value-col">${esc(t.types[result.requestType])}</div>
         </div>
 
+        ${result.requestType === "return" && chosenResolution ? `
+        <div class="glr-details-row">
+          <div class="glr-details-label-col"><span>${esc(t.refundMethodLabel)}</span></div>
+          <div class="glr-details-value-col">${esc(resolutionLabel(ctx, chosenResolution, model.choices, false))}</div>
+        </div>` : ""}
+
         ${reasonDetailsRows}
 
         <div class="glr-details-row">
@@ -1089,7 +1103,76 @@ async function verifiedScreen(
       for (const id of values.selected) values.comment[id] = sharedComment;
     }
   }
+  if (result.requestType === "return" && values) {
+    return refundMethodScreen(ctx, result, model, token, back, values);
+  }
   return detailsScreen(ctx, result, model, token, back, { values });
+}
+
+function refundMethodScreen(
+  ctx: ProxyContext,
+  result: PortalOrderResult,
+  model: DetailsModel,
+  token: string,
+  back: LookupValues,
+  values: DetailsValues,
+  error?: string,
+): string {
+  const t = COPY[ctx.lang];
+  const selectedIds = Array.from(values.selected);
+  const preservedInputs = selectedIds.map((id) => {
+    const item = result.order.lineItems.find((lineItem) => lineItem.id === id);
+    return `
+      <input type="hidden" name="selected" value="${esc(id)}">
+      <input type="hidden" name="qty_${esc(id)}" value="${esc(values.qty[id] || item?.quantity || 1)}">
+      <input type="hidden" name="reason_${esc(id)}" value="${esc(values.reason[id] || "")}">
+      <input type="hidden" name="comment_${esc(id)}" value="${esc(values.comment[id] || "")}">
+      <input type="hidden" name="photo_${esc(id)}" value="${esc(JSON.stringify(values.photos[id] || []))}">
+    `;
+  }).join("");
+  const resolutionOptions = model.choices.options;
+  const selectedResolution = values.resolution || model.choices.fixed || resolutionOptions[0] || "";
+  const methodControl = resolutionOptions.length > 1
+    ? radioGroup({
+        name: "resolution",
+        legend: "",
+        options: resolutionOptions.map((resolution) => ({
+          value: resolution,
+          label: resolutionLabel(ctx, resolution, model.choices, false),
+        })),
+        selected: selectedResolution,
+      })
+    : `<input type="hidden" name="resolution" value="${esc(selectedResolution)}">
+      <p>${esc(resolutionLabel(ctx, (model.choices.fixed || resolutionOptions[0]) as Resolution, model.choices, false))}</p>`;
+  const contextInputs = `
+    <input type="hidden" name="orderToken" value="${esc(token)}">
+    <input type="hidden" name="orderNumber" value="${esc(back.orderNumber || "")}">
+    <input type="hidden" name="email" value="${esc(back.email || "")}">
+    ${preservedInputs}
+  `;
+  const selectionForm = form(ctx, "select_refund_method", `${contextInputs}
+    ${methodControl}
+    <button type="submit" class="glr-confirm-btn">${esc(t.next)}</button>
+  `);
+  const changeFields = ctx.loggedInCustomerId
+    ? `<input type="hidden" name="orderId" value="${esc(result.order.id)}">`
+    : `<input type="hidden" name="orderNumber" value="${esc(back.orderNumber || "")}">
+       <input type="hidden" name="email" value="${esc(back.email || "")}">`;
+  const backForm = form(ctx, "select_request_type", `${changeFields}
+    <input type="hidden" name="requestType" value="return">
+    ${preservedInputs}
+  `, { className: "glr-hidden", });
+
+  return page({
+    title: t.refundMethodLegend,
+    body: `${errorBox(error)}
+      <button type="button" class="glr-back-btn" onclick="this.nextElementSibling.submit()">${esc(t.backToDetails)}</button>
+      ${backForm}
+      <div class="glr-summary-card"><h2 class="glr-summary-card-title">${esc(t.refundMethodLegend)}</h2>${selectionForm}</div>`,
+    isSummaryPage: true,
+    lang: ctx.lang,
+    customization: getReturnFormCustomization(model.settings),
+  });
 }
 
 function confirmationScreen(
@@ -1674,7 +1757,11 @@ async function handleSubmit(ctx: ProxyContext, formData: FormData) {
 
   // 3. Resolution must be one this shop allows for this request type.
   const resolution = pickResolution(model.choices, values.resolution ?? null);
-  if (!resolution) return fail(t.pickResolution);
+  if (!resolution) {
+    return token.requestType === "return"
+      ? refundMethodScreen(ctx, result, model, rawToken, back, values, t.pickResolution)
+      : fail(t.pickResolution);
+  }
 
   // 4. Items (same rules as portal.tsx, with reasons filtered by appliesTo).
   const { settings } = model;
@@ -1788,6 +1875,33 @@ async function handleSubmit(ctx: ProxyContext, formData: FormData) {
   return confirmationScreen(ctx, created.requestNumber ?? "", token.requestType, settings.complaintRequireItemReturn, labelUrl, settings);
 }
 
+async function handleSelectRefundMethod(ctx: ProxyContext, formData: FormData) {
+  const back: LookupValues = {
+    orderNumber: String(formData.get("orderNumber") || ""),
+    email: String(formData.get("email") || ""),
+    requestType: "return",
+  };
+  const rawToken = String(formData.get("orderToken") || "");
+  const token = verifyOrderToken(rawToken, ctx.shop);
+  if (!token || token.requestType !== "return" || (token.customerId && token.customerId !== ctx.loggedInCustomerId)) {
+    return await startScreen(ctx, { error: COPY[ctx.lang].sessionExpired, values: back });
+  }
+
+  const result = await revalidateOrderById(ctx.shop, token.orderId, token.requestType);
+  if (!result.ok) {
+    return await startScreen(ctx, { error: lookupErrorMessage(ctx, result.code), values: back });
+  }
+
+  const model = await loadDetailsModel(ctx, result);
+  const values = await readDetailsValues(formData);
+  const resolution = pickResolution(model.choices, values.resolution ?? null);
+  if (!resolution) {
+    return refundMethodScreen(ctx, result, model, rawToken, back, values, COPY[ctx.lang].pickResolution);
+  }
+  values.resolution = resolution;
+  return detailsScreen(ctx, result, model, rawToken, back, { values });
+}
+
 export async function handleProxyLoader({ request }: LoaderFunctionArgs) {
   // Throws 400 if the proxy signature is missing or invalid.
   const { liquid } = await authenticate.public.appProxy(request);
@@ -1879,6 +1993,9 @@ export async function handleProxyAction({ request }: ActionFunctionArgs) {
 
     case "select_request_type":
       return liquid(await handleSelectRequestType(request, ctx, formData), NO_STORE);
+
+    case "select_refund_method":
+      return liquid(await handleSelectRefundMethod(ctx, formData), NO_STORE);
 
     case "restart":
       return liquid(

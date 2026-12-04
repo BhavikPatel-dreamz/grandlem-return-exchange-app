@@ -207,6 +207,7 @@ vi.mock("../app/services/portal.server", () => {
 
     const lineItems = o.lineItems.map((li) => ({
       ...li,
+      paidUnitPrice: li.price ?? null,
       collectionIds: [],
       excluded: returnedLineItemIds.has(li.id),
     }));
@@ -219,7 +220,7 @@ vi.mock("../app/services/portal.server", () => {
     return {
       ok: true as const,
       shop,
-      order: { id: o.id, name: o.name, email: o.email, createdAt: o.createdAt, fulfillmentStatus: o.displayFulfillmentStatus, lineItems },
+      order: { id: o.id, name: o.name, email: o.email, createdAt: o.createdAt, fulfillmentStatus: o.displayFulfillmentStatus, currencyCode: o.currencyCode ?? null, totalPrice: o.total ?? null, lineItems },
       eligibleLineItemIds,
       deadline: new Date().toISOString(),
       requestType: requestType as "return" | "exchange" | "complaint",
@@ -491,7 +492,7 @@ describe("guest lookup", () => {
     expect(lookupHtml).toContain('name="selected" value="gid://shopify/LineItem/1"');
     expect(lookupHtml).toContain('aria-label="Select Wool Sweater" checked required');
     expect(lookupHtml).toContain("request a return or exchange (0 days).");
-    expect(html).toContain("Wool Sweater");
+    expect(html).toContain("Choose your refund method");
     expect(tokenFrom(html)).toBeTruthy();
   });
 
@@ -594,7 +595,7 @@ describe("logged-in customer", () => {
 
   it("selecting their own order shows the items", async () => {
     const { html } = await selectOrderAndType(SHOP_A, "501", "gid://shopify/Order/1001", "return");
-    expect(html).toContain("Wool Sweater");
+    expect(html).toContain("Choose your refund method");
     expect(tokenFrom(html)).toBeTruthy();
   });
 
@@ -614,16 +615,26 @@ describe("submit", () => {
     return token!;
   }
 
-  it("shows the estimated refund minus the return shipping fee", async () => {
+  it("selects a refund method before showing the final summary", async () => {
     const order = state.orders[SHOP_A].find((o) => o.name === "#1001")!;
     order.lineItems[0].price = 100;
     order.total = 200;
     order.currencyCode = "USD";
     state.settings[SHOP_A] = { returnFeeType: "percent", returnFeeValue: 5 };
     await post(SHOP_A, { _stage: "lookup", orderNumber: "1001", email: "alice@example.com" });
-    const { html } = await post(SHOP_A, {
+    const { html: methodHtml } = await post(SHOP_A, {
       _stage: "select_request_type",
       requestType: "return",
+      orderNumber: "1001",
+      email: "alice@example.com",
+      selected: "gid://shopify/LineItem/1",
+      "qty_gid://shopify/LineItem/1": "2",
+    });
+    expect(methodHtml).toContain("Choose your refund method");
+    const { html } = await post(SHOP_A, {
+      _stage: "select_refund_method",
+      orderToken: tokenFrom(methodHtml)!,
+      resolution: "store_credit",
       orderNumber: "1001",
       email: "alice@example.com",
       selected: "gid://shopify/LineItem/1",
@@ -634,6 +645,8 @@ describe("submit", () => {
     expect(html).toContain("Return shipping fee");
     expect(html).toContain("190.00 USD");
     expect(html).toContain("final refund amount is shown once your return label is created");
+    expect(html).toContain("Refund method");
+    expect(html).toContain("Store credit");
   });
 
   it("creates a return with the chosen resolution and sends the email", async () => {
@@ -695,19 +708,31 @@ describe("submit", () => {
     expect(html).toContain("All items are excluded or already returned.");
   });
 
-  it("rejects a resolution the shop does not allow (refund under deflection)", async () => {
+  it("allows an original-payment refund when deflection is enabled", async () => {
     state.settings[SHOP_A] = { deflectionEnabled: true };
-    const token = await guestToken();
+    await post(SHOP_A, { _stage: "lookup", orderNumber: "1001", email: "alice@example.com" });
+    const { html: methodHtml } = await post(SHOP_A, {
+      _stage: "select_request_type",
+      requestType: "return",
+      orderNumber: "1001",
+      email: "alice@example.com",
+      selected: "gid://shopify/LineItem/1",
+      "qty_gid://shopify/LineItem/1": "1",
+    });
+    expect(methodHtml).toContain("Refund to the original payment method");
+    expect(methodHtml).toContain("Store credit");
+    expect(methodHtml).not.toContain("+10% bonus");
     const { html } = await post(SHOP_A, {
       _stage: "submit",
-      orderToken: token,
+      orderToken: tokenFrom(methodHtml)!,
       resolution: "refund",
       selected: ["gid://shopify/LineItem/1"],
       "qty_gid://shopify/LineItem/1": "1",
       "reason_gid://shopify/LineItem/1": "r_size",
     });
-    expect(html).toContain("Choose how you\u2019d like this settled.");
-    expect(state.returnRequests).toHaveLength(0);
+    expect(html).toContain("Request received");
+    expect(state.returnRequests).toHaveLength(1);
+    expect(state.returnRequests[0].requestedResolution).toBe("refund");
   });
 
   it("rejects a reason that does not apply to the request type", async () => {
@@ -817,7 +842,7 @@ describe("second shop", () => {
       { _stage: "select_request_type", requestType: "return", orderNumber: "1001", email: "carol@example.com", selected: "gid://shopify/LineItem/9" },
       { postedShop: SHOP_A },
     );
-    expect(html).toContain("Shop B Jacket");
+    expect(html).toContain("Choose your refund method");
     expect(html).not.toContain("Wool Sweater");
   });
 

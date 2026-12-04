@@ -119,7 +119,7 @@ export async function issueRefund(
   if (!preview) return { ok: false, error: "Could not calculate refund" };
 
   const finalAmount = amountOverride !== undefined && Number.isFinite(amountOverride)
-    ? Math.min(amountOverride, preview.total)
+    ? amountOverride
     : preview.total;
   if (finalAmount < 0) return { ok: false, error: "Invalid refund amount" };
 
@@ -138,7 +138,7 @@ export async function issueRefund(
     const res = await admin.graphql(
       `#graphql
       mutation RefundCreate($input: RefundInput!) {
-        refundCreate(input: $input) {
+        refundCreate(input: $input) @idempotent(key: "${refundRecord.id}") {
           refund { id }
           userErrors { field message }
         }
@@ -148,6 +148,7 @@ export async function issueRefund(
           input: {
             orderId: rr.shopifyOrderId,
             note: note || "Return refund",
+            ...(rr.requestedResolution === "store_credit" ? { notify: true } : {}),
             refundLineItems: preview.items.map((it) => {
               const rrItem = rr.items.find((i) => i.id === it.returnItemId);
               return {
@@ -157,6 +158,21 @@ export async function issueRefund(
               };
             }).filter((li) => li.lineItemId),
             shipping: { fullRefund: false, amount: preview.shipping > 0 ? String(preview.shipping) : undefined },
+            ...(rr.requestedResolution === "store_credit"
+              ? {
+                  transactions: [],
+                  refundMethods: [
+                    {
+                      storeCreditRefund: {
+                        amount: {
+                          amount: finalAmount.toFixed(2),
+                          currencyCode: preview.currency,
+                        },
+                      },
+                    },
+                  ],
+                }
+              : {}),
           },
         },
       },
