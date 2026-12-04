@@ -77,7 +77,7 @@ const world = vi.hoisted(() => {
       },
     ];
     state.returnLabels = [];
-    state.carriers = [{ id: "car_1", shop: SHOP, shippyproCarrierId: "501", name: "UPS", service: "Ground" }];
+    state.carriers = [{ id: "car_1", shop: SHOP, shippyproCarrierId: "501", name: "UPS", service: "Ground", meta: JSON.stringify({ CarrierID: "501", Label: "UPS", CarrierName: "UPS" }) }];
     state.emails = [];
     state.calls = [];
     state.events = [];
@@ -487,6 +487,16 @@ describe("createReturnLabel", () => {
     const { createReturnLabel } = await import("../app/services/shippypro.server");
     await createReturnLabel("rr_1");
     expect(shipCalls()[0].params.CarrierName).toBe("UPS");
+  });
+
+  it("does not send Ship when the carrier type is unknown (would be 'Invalid carrier')", async () => {
+    state.carriers[0].name = "UPS From 530 Canal Street";
+    state.carriers[0].meta = JSON.stringify({ CarrierID: 501, Label: "UPS From 530 Canal Street" });
+    const { createReturnLabel } = await import("../app/services/shippypro.server");
+    const result = await createReturnLabel("rr_1");
+    expect(result.ok).toBe(false);
+    expect(result.error).toContain("Re-sync carriers");
+    expect(shipCalls()).toHaveLength(0);
   });
 
   it("allows a new label after the old one is voided", async () => {

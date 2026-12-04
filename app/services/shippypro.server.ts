@@ -602,10 +602,15 @@ export async function buildReturnShipment(rr: ReturnRequestForLabel): Promise<Re
       where: { shop_shippyproCarrierId: { shop: rr.shop, shippyproCarrierId: routing.carrierId } },
     });
     carrierRecordId = carrier?.id ?? null;
-    const carrierName = shippyproCarrierType(carrier) || original?.CarrierName || original?.carrierName || carrier?.name;
+    // Ship needs the carrier type (e.g. "UPSv2"), never the connection's nickname
+    // ("UPS From 530 Canal Street"), which ShippyPro rejects as "Invalid carrier".
+    const carrierName = shippyproCarrierType(carrier) || original?.CarrierName || original?.carrierName;
     const carrierId = Number(routing.carrierId);
     if (!Number.isInteger(carrierId) || !carrierName) {
-      throw new Error("Sync the selected ShippyPro carrier before generating a return label.");
+      throw new Error(
+        `The carrier type for ShippyPro carrier ${routing.carrierId} is unknown. ` +
+        "Click \"Re-sync carriers\" in Settings → Integrations, then try again.",
+      );
     }
 
     const warehouseMap = parseJson<Record<string, Record<string, string>>>(settings.warehouseAddressesPerMarket, {});
