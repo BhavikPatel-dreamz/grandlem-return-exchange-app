@@ -79,6 +79,12 @@ url = "/proxy"
 prefix = "apps"
 subpath = "returns"
 
+[network_access]
+# The storefront return pages (app proxy) load no external scripts, styles, fonts,
+# or APIs: inline scripts and same-origin forms only. No theme app extension,
+# script tags, or web pixel. An empty list is a declaration.
+allowed_sources = []
+
 [auth]
 redirect_urls = [ "https://grandlem-return-exchange-app.vercel.app/api/auth" ]
 
