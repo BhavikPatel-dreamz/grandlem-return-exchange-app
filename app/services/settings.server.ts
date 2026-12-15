@@ -193,8 +193,8 @@ export async function updateReturnFormCustomization(shop: string, config: Partia
 
 export function getLabelTimingForMarket(value: string | null | undefined, market: string | null | undefined) {
   const timings = parseJson<Record<string, string>>(value, {});
-  const marketKey = market?.toUpperCase() || "DEFAULT";
-  return (timings[marketKey] ?? timings.DEFAULT) === "immediate" ? "immediate" : "after_approval";
+  void market;
+  return timings.DEFAULT === "immediate" ? "immediate" : "after_approval";
 }
 
 export function getReturnPolicy(settings?: { labelTimingPerMarket?: string | null } | null): string {

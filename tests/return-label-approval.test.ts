@@ -38,7 +38,7 @@ const world = vi.hoisted(() => {
         autoApproveRequests: false,
         emailFrom: null,
         labelTimingPerMarket: "{}",
-        defaultReturnMethodPerMarket: JSON.stringify({ US: { carrierId: "501", service: "Ground" } }),
+        defaultReturnMethodPerMarket: JSON.stringify({ DEFAULT: { carrierId: "501", service: "Ground" } }),
         warehouseAddressesPerMarket: "{}",
         shippyproApiKeyEncrypted: null,
         shippyproApiUrl: null,
@@ -503,6 +503,14 @@ describe("createReturnLabel", () => {
 // ---------------------------------------------------------------------------
 
 describe("shipment pre-flight", () => {
+  it("uses Global label timing regardless of the order market", async () => {
+    const { getLabelTimingForMarket } = await import("../app/services/settings.server");
+    const timings = JSON.stringify({ DEFAULT: "after_approval", US: "immediate", SE: "immediate" });
+
+    expect(getLabelTimingForMarket(timings, "US")).toBe("after_approval");
+    expect(getLabelTimingForMarket(JSON.stringify({ DEFAULT: "immediate", US: "after_approval" }), "US")).toBe("immediate");
+  });
+
   it("does not call Ship when the customer's postal code is missing", async () => {
     state.order.shippingAddress.zip = "";
     const { createReturnLabel } = await import("../app/services/shippypro.server");
@@ -550,7 +558,7 @@ describe("shipment pre-flight", () => {
 
   it("sends 2-letter country codes even when Settings hold a country name", async () => {
     state.settings[world.SHOP].warehouseAddressesPerMarket = JSON.stringify({
-      US: { name: "US Returns", address1: "1 Return Ln", city: "Austin", zip: "73301", country: "United States", phone: "+1512000" },
+      DEFAULT: { name: "Global Returns", address1: "1 Return Ln", city: "Austin", zip: "73301", country: "United States", phone: "+1512000" },
     });
     const { createReturnLabel } = await import("../app/services/shippypro.server");
     expect((await createReturnLabel("rr_1")).ok).toBe(true);
@@ -559,7 +567,7 @@ describe("shipment pre-flight", () => {
 
   it("stops before Ship when a country cannot be turned into a code", async () => {
     state.settings[world.SHOP].warehouseAddressesPerMarket = JSON.stringify({
-      US: { name: "US Returns", address1: "1 Return Ln", city: "Austin", zip: "73301", country: "Narnia", phone: "+1512000" },
+      DEFAULT: { name: "Global Returns", address1: "1 Return Ln", city: "Austin", zip: "73301", country: "Narnia", phone: "+1512000" },
     });
     const { createReturnLabel } = await import("../app/services/shippypro.server");
     const result = await createReturnLabel("rr_1");
@@ -605,24 +613,26 @@ describe("return label mirrors the original shipment", () => {
 
   it("uses the Settings return address and fallback parcel when no original shipment is found", async () => {
     state.settings[world.SHOP].warehouseAddressesPerMarket = JSON.stringify({
-      US: { name: "US Returns", address1: "1 Return Ln", city: "Austin", zip: "73301", country: "US", phone: "+1512000" },
+      DEFAULT: { name: "Global Returns", address1: "1 Return Ln", city: "Austin", zip: "73301", country: "US", phone: "+1512000" },
+      US: { name: "Old US Returns", address1: "2 Country Ln", city: "Boston", zip: "02101", country: "US", phone: "+1512001" },
     });
     state.settings[world.SHOP].defaultReturnMethodPerMarket = JSON.stringify({
-      US: { carrierId: "501", service: "Ground", parcel: { weight: 1.2, length: 35, width: 25, height: 8 } },
+      DEFAULT: { carrierId: "501", service: "Ground", parcel: { weight: 1.2, length: 35, width: 25, height: 8 } },
+      US: { carrierId: "999", service: "Old US Service", parcel: { weight: 2, length: 50, width: 40, height: 20 } },
     });
     const { previewReturnShipment } = await import("../app/services/shippypro.server");
     const preview = await previewReturnShipment("rr_1");
     expect(preview.ok).toBe(true);
     if (!preview.ok) return;
-    expect(preview.to).toMatchObject({ name: "US Returns", street1: "1 Return Ln" });
+    expect(preview.to).toMatchObject({ name: "Global Returns", street1: "1 Return Ln" });
     expect(preview.from).toMatchObject({ name: "Test Buyer", street1: "1 Main St" });
     expect(preview.parcels).toEqual([{ weight: 1.2, length: 35, width: 25, height: 8 }]);
   });
 
-  it("falls back to the Default carrier when the market rule has only a parcel", async () => {
+  it("ignores saved country-specific routing and uses Global settings", async () => {
     state.settings[world.SHOP].defaultReturnMethodPerMarket = JSON.stringify({
-      US: { parcel: { weight: 1.2, length: 35, width: 25, height: 8 } },
-      DEFAULT: { carrierId: "501", service: "Ground" },
+      US: { carrierId: "999", service: "Old US Service", parcel: { weight: 2, length: 50, width: 40, height: 20 } },
+      DEFAULT: { carrierId: "501", service: "Ground", parcel: { weight: 1.2, length: 35, width: 25, height: 8 } },
     });
     const { createReturnLabel } = await import("../app/services/shippypro.server");
     expect((await createReturnLabel("rr_1")).ok).toBe(true);
