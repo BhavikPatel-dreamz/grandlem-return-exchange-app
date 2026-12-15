@@ -650,7 +650,7 @@ describe("submit", () => {
     order.shippingPrice = 20;
     order.currencyCode = "USD";
     state.settings[SHOP_A] = { returnFeeType: "percent", returnFeeValue: 5, refundShippingCost: true };
-    const showSummary = async () => {
+    const showSummary = async (creditAmount: string) => {
       await post(SHOP_A, { _stage: "lookup", orderNumber: "1001", email: "alice@example.com" });
       const { html: methodHtml } = await post(SHOP_A, {
         _stage: "select_request_type",
@@ -661,6 +661,9 @@ describe("submit", () => {
         "qty_gid://shopify/LineItem/1": "2",
       });
       expect(methodHtml).toContain("Choose your refund method");
+      expect(methodHtml).toContain(`Estimated store credit amount: <strong>${creditAmount} USD</strong>`);
+      expect(methodHtml).toContain("input.addEventListener('change', updateCreditPreview)");
+      expect(methodHtml).toContain("selected.value === 'store_credit' ? 'block' : 'none'");
       const { html } = await post(SHOP_A, {
         _stage: "select_refund_method",
         orderToken: tokenFrom(methodHtml)!,
@@ -673,20 +676,21 @@ describe("submit", () => {
       return html;
     };
 
-    const shippingIncludedHtml = await showSummary();
-    // $200 items + $20 original shipping - $11 (5% of $220) = $209.
+    const shippingIncludedHtml = await showSummary("229.00");
+    // $200 items + $20 original shipping - $11 fee + $20 store-credit bonus = $229.
     expect(shippingIncludedHtml).toContain("200.00 USD");
     expect(shippingIncludedHtml).toContain("Original shipping");
     expect(shippingIncludedHtml).toContain("+ 20.00 USD");
     expect(shippingIncludedHtml).toContain("Return shipping fee");
-    expect(shippingIncludedHtml).toContain("209.00 USD");
+    expect(shippingIncludedHtml).toContain("229.00 USD");
+    expect(shippingIncludedHtml).toContain("Store credit bonus (10%)");
     expect(shippingIncludedHtml).toContain("final refund amount is shown once your return label is created");
     expect(shippingIncludedHtml).toContain("Refund method");
 
     state.settings[SHOP_A].refundShippingCost = false;
-    const shippingExcludedHtml = await showSummary();
+    const shippingExcludedHtml = await showSummary("209.00");
     expect(shippingExcludedHtml).not.toContain("Original shipping");
-    expect(shippingExcludedHtml).toContain("189.00 USD");
+    expect(shippingExcludedHtml).toContain("209.00 USD");
     expect(shippingIncludedHtml).toContain("Store credit");
   });
 
@@ -762,7 +766,7 @@ describe("submit", () => {
     });
     expect(methodHtml).toContain("Refund to the original payment method");
     expect(methodHtml).toContain("Store credit");
-    expect(methodHtml).not.toContain("+10% bonus");
+    expect(methodHtml).toContain("+10% bonus");
     const { html } = await post(SHOP_A, {
       _stage: "submit",
       orderToken: tokenFrom(methodHtml)!,
