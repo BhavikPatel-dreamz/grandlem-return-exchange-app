@@ -467,10 +467,8 @@ function routingDecision(original: any, settings: any, market: string | null) {
     }
   } else {
     flagged = true;
-    reason = "Original shipment not found; using market default";
-    const key = (market || "default").toUpperCase();
-    // A market entry may hold only a fallback parcel; then use the Default carrier.
-    const def = [defaults[key], defaults["DEFAULT"]].find((d) => d?.carrierId);
+    reason = "Original shipment not found; using Global routing settings";
+    const def = defaults["DEFAULT"];
     carrierId = def?.carrierId ?? null;
     service = def?.service ?? null;
   }
@@ -591,10 +589,9 @@ export async function buildReturnShipment(rr: ReturnRequestForLabel): Promise<Re
     );
     routing = routingDecision(original, settings, rr.market);
     if (!routing.carrierId) {
-      const market = (rr.market || "DEFAULT").toUpperCase();
       throw new Error(
-        `No return carrier is set for market ${market}, and the original shipment was not found in ShippyPro. ` +
-        `Choose a carrier for ${market} (or Default) in Settings → Integrations → Return labels and routing, then try again.`,
+        "No Global return carrier is set, and the original shipment was not found in ShippyPro. " +
+        "Choose a carrier in Settings → Integrations → Return labels and routing, then try again.",
       );
     }
 
@@ -614,7 +611,6 @@ export async function buildReturnShipment(rr: ReturnRequestForLabel): Promise<Re
     }
 
     const warehouseMap = parseJson<Record<string, Record<string, string>>>(settings.warehouseAddressesPerMarket, {});
-    const marketKey = (rr.market || "DEFAULT").toUpperCase();
     let warehouse: Record<string, string>;
     if (original) {
       warehouse = original.warehouseAddress;
@@ -624,16 +620,16 @@ export async function buildReturnShipment(rr: ReturnRequestForLabel): Promise<Re
     } else {
       // No original shipment: the return address configured in Settings wins,
       // the Shopify fulfillment location is only a last resort.
-      const configured = [warehouseMap[marketKey], warehouseMap["DEFAULT"]].find((a) => a?.address1);
-      warehouse = configured
-        || await fetchWarehouseAddress(rr.shop, rr.fulfillmentLocationId)
+      const configured = warehouseMap["DEFAULT"];
+      warehouse = configured?.address1
+        ? configured
+        : await fetchWarehouseAddress(rr.shop, rr.fulfillmentLocationId)
         || { country: "", city: "" };
     }
 
     if (!warehouse.phone) {
-      // ShippyPro requires a phone. Use the phone saved in Settings for this market
-      // (or Default), even when the rest of that address is empty; then the Shopify location.
-      const configuredPhone = [warehouseMap[marketKey], warehouseMap["DEFAULT"]].find((a) => a?.phone?.trim())?.phone?.trim();
+      // ShippyPro requires a phone. Use the Global Settings phone, then the Shopify location.
+      const configuredPhone = warehouseMap["DEFAULT"]?.phone?.trim();
       const locationPhone = configuredPhone ? null : (await fetchWarehouseAddress(rr.shop, rr.fulfillmentLocationId))?.phone;
       warehouse = { ...warehouse, phone: configuredPhone || locationPhone || "" };
     }
@@ -653,7 +649,7 @@ export async function buildReturnShipment(rr: ReturnRequestForLabel): Promise<Re
     let parcels: Parcel[] = original?.parcels ?? [];
     if (parcels.length === 0) {
       routing.flagged = true;
-      const fallback = methods[marketKey]?.parcel || methods["DEFAULT"]?.parcel;
+      const fallback = methods["DEFAULT"]?.parcel;
       parcels = fallback ? [fallback] : [{ weight: 1, length: 10, width: 10, height: 10 }];
     }
     const { values: itemValues, currencyCode } = await fetchOrderLineItemValues(rr.shop, rr.shopifyOrderId || "");

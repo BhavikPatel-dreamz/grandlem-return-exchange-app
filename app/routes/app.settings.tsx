@@ -34,7 +34,7 @@ import {
 } from "../services/deadline-extensions.server";
 import { syncCarriers, saveShippyproConnection, getShippyproConnection, maskShippyproKey } from "../services/shippypro.server";
 
-const ROUTING_MARKETS = ["DEFAULT", "US", "SE", "GB"] as const;
+const ROUTING_MARKETS = ["DEFAULT"] as const;
 const DEADLINE_UNIT_DAYS = { days: 1, weeks: 7, months: 30 } as const;
 
 function deadlineDaysFromForm(formData: FormData, prefix: "returnDeadline" | "exchangeDeadline") {
@@ -360,7 +360,7 @@ const MARKET_INFO: Record<string, { label: string; flag: string; badge: string; 
   DEFAULT: {
     label: "Default",
     flag: "🌐",
-    badge: "All other markets",
+    badge: "Global",
     description: "Destination and carrier rules for all customer return requests not covered by a specific country rule.",
   },
   US: {
