@@ -13,7 +13,11 @@ vi.mock("../app/shopify.server", () => ({
   unauthenticated: { admin: async () => ({ admin: { graphql: mocks.graphql } }) },
 }));
 vi.mock("../app/services/settings.server", () => ({
-  getOrCreateSettings: async () => ({ refundShippingCost: false }),
+  getOrCreateSettings: async () => ({
+    refundShippingCost: false,
+    storeCreditEnabled: true,
+    storeCreditBonusPercent: 10,
+  }),
 }));
 vi.mock("../app/services/email.server", () => ({ sendEventEmail: vi.fn(async () => ({ ok: true })) }));
 
@@ -82,6 +86,16 @@ describe("issueRefund", () => {
     expect(options.variables.input.transactions).toEqual([]);
     expect(options.variables.input.refundMethods).toEqual([
       { storeCreditRefund: { amount: { amount: "590.00", currencyCode: "USD" } } },
+    ]);
+  });
+
+  it("includes the configured bonus when issuing the full store-credit amount", async () => {
+    const result = await issueRefund("example.myshopify.com", "return-request-1");
+
+    expect(result).toMatchObject({ ok: true, amount: 550 });
+    const [, options] = mocks.graphql.mock.calls[1] as [string, { variables: { input: Record<string, any> } }];
+    expect(options.variables.input.refundMethods).toEqual([
+      { storeCreditRefund: { amount: { amount: "550.00", currencyCode: "USD" } } },
     ]);
   });
 });

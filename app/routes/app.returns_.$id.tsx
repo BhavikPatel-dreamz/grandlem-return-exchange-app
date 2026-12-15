@@ -1244,6 +1244,12 @@ export default function ReturnDetailPage() {
                       <span>{refundPreview.shipping.toFixed(2)} {refundPreview.currency}</span>
                     </div>
                   )}
+                  {refundPreview.storeCreditBonus > 0 && (
+                    <div style={{ display: "flex", justifyContent: "space-between", padding: "2px 0" }}>
+                      <span>Store credit bonus ({refundPreview.storeCreditBonusPercent}%)</span>
+                      <span>+ {refundPreview.storeCreditBonus.toFixed(2)} {refundPreview.currency}</span>
+                    </div>
+                  )}
                   {refundPreview.returnFee > 0 && (
                     <div style={{ display: "flex", justifyContent: "space-between", padding: "2px 0" }}>
                       <span>Return shipping fee {refundPreview.returnFeeFinal ? "" : "(estimate)"}</span>
@@ -1251,7 +1257,9 @@ export default function ReturnDetailPage() {
                     </div>
                   )}
                   <div style={{ display: "flex", justifyContent: "space-between", padding: "6px 0 0 0", marginTop: 4, borderTop: "1px solid #f3f4f6", fontWeight: 600, color: "#111827" }}>
-                    <span>{refundPreview.returnFeeFinal ? "Final refund" : "Estimated refund"}</span>
+                    <span>{rr.requestedResolution === "store_credit"
+                      ? refundPreview.returnFeeFinal ? "Final store credit" : "Estimated store credit"
+                      : refundPreview.returnFeeFinal ? "Final refund" : "Estimated refund"}</span>
                     <span>{refundPreview.total.toFixed(2)} {refundPreview.currency}</span>
                   </div>
                   {!refundPreview.returnFeeFinal && refundPreview.returnFee > 0 && (

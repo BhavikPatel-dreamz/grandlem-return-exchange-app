@@ -18,7 +18,6 @@ export const loader = async ({ request }: LoaderFunctionArgs) => {
       deflectionEnabled: settings.deflectionEnabled,
       storeCreditEnabled: settings.storeCreditEnabled,
       storeCreditMethod: settings.storeCreditMethod,
-      storeCreditBonusPercent: settings.storeCreditBonusPercent,
       storeCreditIssueTiming: settings.storeCreditIssueTiming,
       complaintResolutionMode: settings.complaintResolutionMode,
       complaintRequireItemReturn: settings.complaintRequireItemReturn,
@@ -39,7 +38,6 @@ export const action = async ({ request }: ActionFunctionArgs) => {
       deflectionEnabled: formData.get("deflectionEnabled") === "on",
       storeCreditEnabled: formData.get("storeCreditEnabled") === "on",
       storeCreditMethod: String(formData.get("storeCreditMethod") || "gift_card"),
-      storeCreditBonusPercent: Number(formData.get("storeCreditBonusPercent")),
       storeCreditIssueTiming: String(formData.get("storeCreditIssueTiming") || "on_inspection"),
       complaintResolutionMode: String(formData.get("complaintResolutionMode") || "customer_chooses"),
       complaintRequireItemReturn: formData.get("complaintRequireItemReturn") === "on",
@@ -68,23 +66,24 @@ export default function ResolutionSettingsPage() {
       <div className="returbo-card">
         <div className="returbo-card-header">
           <h2 className="returbo-card-title">Resolution & Store Credit Settings</h2>
-          <p className="returbo-card-subtitle">Configure refund deflection, store credit bonuses, advanced exchanges, and smart refunds.</p>
+          <p className="returbo-card-subtitle">Configure refund deflection, store credit, advanced exchanges, and smart refunds.</p>
         </div>
         <Form method="post">
           <input type="hidden" name="_action" value="save_settings" />
           <s-stack direction="block" gap="base">
             <s-checkbox name="deflectionEnabled" label="Enable refund deflection" defaultChecked={data.settings.deflectionEnabled} />
-            <s-checkbox name="storeCreditEnabled" label="Enable store credit" defaultChecked={data.settings.storeCreditEnabled} />
-            <s-select name="storeCreditMethod" label="Store credit method" value={data.settings.storeCreditMethod}>
-              <s-option value="gift_card">Gift card</s-option>
-              <s-option value="store_credit">Shopify store credit</s-option>
-            </s-select>
-            <s-number-field name="storeCreditBonusPercent" label="Store credit bonus %" value={String(data.settings.storeCreditBonusPercent)} />
-            <s-select name="storeCreditIssueTiming" label="Issue timing" value={data.settings.storeCreditIssueTiming}>
-              <s-option value="on_submit">On submit</s-option>
-              <s-option value="on_approval">On approval</s-option>
-              <s-option value="on_inspection">On inspection</s-option>
-            </s-select>
+            <s-section heading="Store credit">
+              <s-checkbox name="storeCreditEnabled" label="Enable store credit" defaultChecked={data.settings.storeCreditEnabled} />
+              <s-select name="storeCreditMethod" label="Store credit method" value={data.settings.storeCreditMethod}>
+                <s-option value="gift_card">Gift card</s-option>
+                <s-option value="store_credit">Shopify store credit</s-option>
+              </s-select>
+              <s-select name="storeCreditIssueTiming" label="Issue timing" value={data.settings.storeCreditIssueTiming}>
+                <s-option value="on_submit">On submit</s-option>
+                <s-option value="on_approval">On approval</s-option>
+                <s-option value="on_inspection">On inspection</s-option>
+              </s-select>
+            </s-section>
             <s-section heading="Complaints">
               <s-select name="complaintResolutionMode" label="Complaint resolution flow" value={data.settings.complaintResolutionMode}>
                 <s-option value="customer_chooses">Let customer choose replacement or refund</s-option>

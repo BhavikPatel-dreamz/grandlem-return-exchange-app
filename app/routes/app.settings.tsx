@@ -84,6 +84,7 @@ export const loader = async ({ request }: LoaderFunctionArgs) => {
       refundShippingCost: settings.refundShippingCost,
       returnFeeType: settings.returnFeeType,
       returnFeeValue: settings.returnFeeValue,
+      storeCreditBonusPercent: settings.storeCreditBonusPercent,
       claimRequiresPhoto: settings.claimRequiresPhoto,
       claimMinPhotos: settings.claimMinPhotos,
       claimMinCommentLength: settings.claimMinCommentLength,
@@ -141,6 +142,13 @@ export const action = async ({ request }: ActionFunctionArgs) => {
         returnFeeValue: Number(formData.get("returnFeeValue") || 0),
       });
       return { ok: true, message: "Return shipping fee saved" };
+    }
+
+    if (intent === "save_store_credit_bonus") {
+      await updateSettings(shop, {
+        storeCreditBonusPercent: Math.max(0, Number(formData.get("storeCreditBonusPercent") || 0)),
+      });
+      return { ok: true, message: "Store credit bonus saved" };
     }
 
     if (intent === "save_approval_settings") {
@@ -705,6 +713,51 @@ export function SettingsView() {
               />
               <span style={{ color: "#6b7280" }}>Amount, or percentage when "% of total order value" is chosen.</span>
             </div>
+            <div style={{ display: "flex", justifyContent: "flex-end", marginTop: 12 }}>
+              <button
+                type="submit"
+                style={{
+                  backgroundColor: "#de4066",
+                  color: "#ffffff",
+                  border: "none",
+                  borderRadius: 6,
+                  padding: "8px 20px",
+                  fontSize: 12.5,
+                  fontWeight: 600,
+                  cursor: "pointer",
+                  boxShadow: "0 1px 2px rgba(222, 64, 102, 0.2)",
+                }}
+              >
+                Save changes
+              </button>
+            </div>
+          </Form>
+        </div>
+
+        <div className="returbo-card" style={{ marginBottom: 22 }}>
+          <div className="returbo-card-header" style={{ marginBottom: 14, paddingBottom: 0, borderBottom: "none" }}>
+            <h2 className="returbo-card-title" style={{ fontFamily: 'Georgia, "Times New Roman", serif', fontSize: 18, fontWeight: 700, color: "#111827", margin: "0 0 6px 0" }}>
+              Store credit bonus
+            </h2>
+            <p className="returbo-card-subtitle" style={{ fontSize: 12.5, color: "#6b7280", margin: 0, lineHeight: 1.5 }}>
+              Add this percentage to the eligible item value when a customer chooses store credit.
+            </p>
+          </div>
+
+          <Form method="post">
+            <input type="hidden" name="_action" value="save_store_credit_bonus" />
+            <label style={{ display: "flex", alignItems: "center", gap: 8, fontSize: 12.5, color: "#374151" }}>
+              <span>Bonus percentage</span>
+              <input
+                type="number"
+                name="storeCreditBonusPercent"
+                min="0"
+                step="1"
+                defaultValue={String(data.settings.storeCreditBonusPercent)}
+                style={{ width: 72, height: 30, textAlign: "center", border: "1px solid #d1d5db", borderRadius: 4, fontSize: 12.5 }}
+              />
+              <span>%</span>
+            </label>
             <div style={{ display: "flex", justifyContent: "flex-end", marginTop: 12 }}>
               <button
                 type="submit"

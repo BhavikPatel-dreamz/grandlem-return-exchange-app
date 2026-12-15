@@ -25,6 +25,12 @@ export type ResolutionChoices = {
   storeCreditBonusPercent: number;
 };
 
+export function calculateStoreCreditBonus(itemSubtotal: number, bonusPercent: number): number {
+  const subtotal = Number.isFinite(itemSubtotal) ? Math.max(0, itemSubtotal) : 0;
+  const percent = Number.isFinite(bonusPercent) ? Math.max(0, bonusPercent) : 0;
+  return Math.round(subtotal * percent) / 100;
+}
+
 export function resolutionChoices(
   settings: ResolutionSettings,
   requestType: ProxyRequestType,

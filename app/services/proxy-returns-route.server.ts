@@ -31,6 +31,7 @@ import {
   type ProxyRequestType,
 } from "./proxy-order-token.server";
 import {
+  calculateStoreCreditBonus,
   pickResolution,
   resolutionChoices,
   type Resolution,
@@ -907,6 +908,12 @@ function detailsScreen(
   const chosenResolution = values?.resolution
     ? pickResolution(model.choices, values.resolution)
     : model.choices.fixed;
+  const creditBonus = chosenResolution === "store_credit"
+    ? calculateStoreCreditBonus(totalEstimated, model.choices.storeCreditBonusPercent)
+    : 0;
+  const summaryDisplayTotal = chosenResolution === "store_credit" && hasValidPrice
+    ? `${Math.max(0, Math.round((totalEstimated + originalShipping - returnFee + creditBonus) * 100) / 100).toFixed(2)} ${orderCurrency}`
+    : displayTotal;
   if (result.requestType === "complaint") {
     const complaintResolution = chosenResolution ?? model.choices.options[0];
     if (complaintResolution) resolutionHtml = `<input type="hidden" name="resolution" value="${esc(complaintResolution)}">`;
@@ -969,14 +976,15 @@ function detailsScreen(
             <line x1="2" y1="10" x2="22" y2="10"/>
           </svg>
         </div>
-        <span>${esc(t.estimatedRefund)}</span>
+        <span>${esc(chosenResolution === "store_credit" ? "Estimated store credit" : t.estimatedRefund)}</span>
       </div>
-      <div class="glr-refund-banner-amount">${esc(displayTotal)}</div>
+      <div class="glr-refund-banner-amount">${esc(summaryDisplayTotal)}</div>
     </div>
-    ${returnFee > 0 || originalShipping > 0
+    ${returnFee > 0 || originalShipping > 0 || creditBonus > 0
       ? `<div class="glr-refund-breakdown">
       <div class="glr-refund-breakdown-row"><span>${esc(t.itemsValue)}</span><span>${esc(itemsTotalText)}</span></div>
       ${originalShipping > 0 ? `<div class="glr-refund-breakdown-row"><span>Original shipping</span><span>+ ${esc(`${originalShipping.toFixed(2)} ${orderCurrency}`)}</span></div>` : ""}
+      ${creditBonus > 0 ? `<div class="glr-refund-breakdown-row"><span>Store credit bonus (${model.choices.storeCreditBonusPercent}%)</span><span>+ ${esc(`${creditBonus.toFixed(2)} ${orderCurrency}`)}</span></div>` : ""}
       ${returnFee > 0 ? `<div class="glr-refund-breakdown-row"><span>${esc(t.returnShippingFee)}</span><span>− ${esc(`${returnFee.toFixed(2)} ${orderCurrency}`)}</span></div>` : ""}
     </div>`
       : ""}
@@ -1139,18 +1147,55 @@ function refundMethodScreen(
   }).join("");
   const resolutionOptions = model.choices.options;
   const selectedResolution = values.resolution || model.choices.fixed || resolutionOptions[0] || "";
+  const selectedItemsSubtotal = selectedIds.reduce((total, id) => {
+    const item = result.order.lineItems.find((lineItem) => lineItem.id === id);
+    if (!item) return total;
+    const unitPrice = typeof item.paidUnitPrice === "number"
+      ? item.paidUnitPrice
+      : item.variantPrice ? parseFloat(item.variantPrice.replace(/[^0-9.]/g, "")) : NaN;
+    if (!Number.isFinite(unitPrice)) return total;
+    return total + unitPrice * (Number(values.qty[id]) || item.quantity || 1);
+  }, 0);
+  const creditBonus = calculateStoreCreditBonus(selectedItemsSubtotal, model.choices.storeCreditBonusPercent);
+  const originalShipping = model.settings.refundShippingCost ? result.order.shippingPrice ?? 0 : 0;
+  const returnFee = computeReturnFee(
+    model.settings,
+    result.order.totalPrice ?? selectedItemsSubtotal,
+    selectedItemsSubtotal,
+  );
+  const creditAmount = Math.max(0, Math.round((selectedItemsSubtotal + originalShipping - returnFee + creditBonus) * 100) / 100);
   const methodControl = resolutionOptions.length > 1
     ? radioGroup({
         name: "resolution",
         legend: "",
         options: resolutionOptions.map((resolution) => ({
           value: resolution,
-          label: resolutionLabel(ctx, resolution, model.choices, false),
+          label: resolutionLabel(ctx, resolution, model.choices),
         })),
         selected: selectedResolution,
       })
     : `<input type="hidden" name="resolution" value="${esc(selectedResolution)}">
       <p>${esc(resolutionLabel(ctx, (model.choices.fixed || resolutionOptions[0]) as Resolution, model.choices, false))}</p>`;
+  const creditPreview = resolutionOptions.includes("store_credit")
+    ? `<div id="glr-store-credit-preview" role="status" style="${selectedResolution === "store_credit" ? "" : "display:none;"}margin-top:12px;">
+        Estimated store credit amount: <strong>${creditAmount.toFixed(2)} ${esc(result.order.currencyCode || "")}</strong>
+        ${creditBonus > 0 ? `(includes ${creditBonus.toFixed(2)} ${esc(result.order.currencyCode || "")} bonus)` : ""}
+      </div>
+      <script>
+        (function() {
+          var preview = document.getElementById('glr-store-credit-preview');
+          if (!preview) return;
+          function updateCreditPreview() {
+            var selected = document.querySelector('input[name="resolution"]:checked');
+            preview.style.display = selected && selected.value === 'store_credit' ? 'block' : 'none';
+          }
+          document.querySelectorAll('input[name="resolution"]').forEach(function(input) {
+            input.addEventListener('change', updateCreditPreview);
+          });
+          updateCreditPreview();
+        })();
+      </script>`
+    : "";
   const contextInputs = `
     <input type="hidden" name="orderToken" value="${esc(token)}">
     <input type="hidden" name="orderNumber" value="${esc(back.orderNumber || "")}">
@@ -1159,6 +1204,7 @@ function refundMethodScreen(
   `;
   const selectionForm = form(ctx, "select_refund_method", `${contextInputs}
     ${methodControl}
+    ${creditPreview}
     <button type="submit" class="glr-confirm-btn">${esc(t.next)}</button>
   `);
   const changeFields = ctx.loggedInCustomerId

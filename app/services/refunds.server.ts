@@ -4,6 +4,7 @@ import { unauthenticated } from "../shopify.server";
 import { getOrCreateSettings } from "./settings.server";
 import { sendEventEmail } from "./email.server";
 import { computeReturnFee } from "./return-fee";
+import { calculateStoreCreditBonus } from "./proxy-resolutions.server";
 
 export type RefundPreview = {
   currency: string;
@@ -12,6 +13,8 @@ export type RefundPreview = {
   shipping: number;
   /** Return shipping fee deducted from the refund. */
   returnFee: number;
+  storeCreditBonus: number;
+  storeCreditBonusPercent: number;
   /** true once the label exists and the fee is locked in; false = estimate. */
   returnFeeFinal: boolean;
   total: number;
@@ -85,7 +88,11 @@ export async function calculateRefundPreview(shop: string, returnRequestId: stri
     : returnFeeFinal
       ? Math.min(rr.returnFeeAmount!, subtotal + shipping)
       : computeReturnFee(settings, Number(order.totalPriceSet?.shopMoney?.amount || 0), subtotal);
-  const total = Math.max(0, Math.round((subtotal + shipping - returnFee) * 100) / 100);
+  const storeCreditBonusPercent = rr.requestedResolution === "store_credit" && settings.storeCreditEnabled
+    ? Math.max(0, settings.storeCreditBonusPercent || 0)
+    : 0;
+  const storeCreditBonus = calculateStoreCreditBonus(subtotal, storeCreditBonusPercent);
+  const total = Math.max(0, Math.round((subtotal + shipping - returnFee + storeCreditBonus) * 100) / 100);
 
   return {
     currency: order.currencyCode,
@@ -93,6 +100,8 @@ export async function calculateRefundPreview(shop: string, returnRequestId: stri
     subtotal: Math.round(subtotal * 100) / 100,
     shipping: Math.round(shipping * 100) / 100,
     returnFee: Math.round(returnFee * 100) / 100,
+    storeCreditBonus,
+    storeCreditBonusPercent,
     returnFeeFinal,
     total,
   };
