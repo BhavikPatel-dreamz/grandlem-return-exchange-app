@@ -171,14 +171,7 @@ export async function issueRefund(
           input: {
             orderId: rr.shopifyOrderId,
             note: note || "Return refund",
-            notify: true,
-            transactions: [{
-              orderId: rr.shopifyOrderId,
-              parentId: paymentTransaction.id,
-              kind: "REFUND",
-              gateway: paymentTransaction.gateway,
-              amount: finalAmount.toFixed(2),
-            }],
+            ...(rr.requestedResolution === "store_credit" ? { notify: true } : {}),
             refundLineItems: preview.items.map((it) => {
               const rrItem = rr.items.find((i) => i.id === it.returnItemId);
               return {
@@ -188,6 +181,21 @@ export async function issueRefund(
               };
             }).filter((li) => li.lineItemId),
             shipping: { fullRefund: false, amount: preview.shipping > 0 ? String(preview.shipping) : undefined },
+            ...(rr.requestedResolution === "store_credit"
+              ? {
+                  transactions: [],
+                  refundMethods: [
+                    {
+                      storeCreditRefund: {
+                        amount: {
+                          amount: finalAmount.toFixed(2),
+                          currencyCode: preview.currency,
+                        },
+                      },
+                    },
+                  ],
+                }
+              : {}),
           },
         },
       },

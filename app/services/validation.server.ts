@@ -49,7 +49,7 @@ function sameShopifyId(left: string | undefined, right: string): boolean {
 
 export async function isItemExcluded(
   shop: string,
-  ctx: { productId?: string; variantId?: string; collectionIds?: string[] },
+  ctx: { productId?: string; variantId?: string; variantTitle?: string | null; collectionIds?: string[] },
   mode: RequestType,
 ): Promise<boolean> {
   const appliesField = mode === "exchange" ? "appliesToExchanges" : "appliesToReturns";
@@ -58,7 +58,13 @@ export async function isItemExcluded(
     if (!rule[appliesField as keyof typeof rule]) continue;
     if (rule.targetType === "collection" && ctx.collectionIds?.some((id) => sameShopifyId(id, rule.targetId))) return true;
     if (rule.targetType === "product" && sameShopifyId(ctx.productId, rule.targetId)) return true;
-    if (rule.targetType === "variant" && sameShopifyId(ctx.variantId, rule.targetId)) return true;
+    if (rule.targetType === "variant") {
+      if (rule.targetId.startsWith("title:")) {
+        if (ctx.variantTitle?.trim().toLowerCase() === rule.targetId.slice(6).trim().toLowerCase()) return true;
+      } else if (sameShopifyId(ctx.variantId, rule.targetId)) {
+        return true;
+      }
+    }
   }
   return false;
 }

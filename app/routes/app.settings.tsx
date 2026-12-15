@@ -124,7 +124,9 @@ export const action = async ({ request }: ActionFunctionArgs) => {
       await updateSettings(shop, {
         returnDeadlineDays: deadlineDaysFromForm(formData, "returnDeadline"),
         exchangeDeadlineDays: deadlineDaysFromForm(formData, "exchangeDeadline"),
-        autoRefundOnInspection: formData.get("autoRefundOnInspection") === "on",
+        ...(formData.has("autoRefundOnInspection") && {
+          autoRefundOnInspection: formData.get("autoRefundOnInspection") === "on",
+        }),
         refundShippingCost: formData.get("refundShippingCost") === "on",
         claimRequiresPhoto: formData.get("claimRequiresPhoto") === "on",
         claimMinPhotos: Number(formData.get("claimMinPhotos")),
@@ -203,13 +205,13 @@ export const action = async ({ request }: ActionFunctionArgs) => {
       const labelEn = String(formData.get("labelEn") || "").trim();
       const appliesTo = String(formData.get("appliesTo") || "return,exchange");
       if (labelEn) {
-        await createReturnReason(shop, {
+        const reason = await createReturnReason(shop, {
           labelEn,
           appliesTo,
           active: true,
           autoRestock: false,
         });
-        return { ok: true, message: "Custom reason added" };
+        return { ok: true, message: "Custom reason added", reason };
       }
       return { ok: false, message: "Please enter a reason name" };
     }
@@ -259,10 +261,17 @@ export const action = async ({ request }: ActionFunctionArgs) => {
 
     if (intent === "create_exclusion") {
       const targetType = String(formData.get("targetType")) as "collection" | "product" | "variant";
-      const targetId = String(formData.get("targetId") || "").trim();
+      const applyVariantTitleToAllProducts = formData.get("applyVariantTitleToAllProducts") === "on";
+      const variantTitle = String(formData.get("variantTitle") || "").trim();
+      const targetId = targetType === "variant" && applyVariantTitleToAllProducts && variantTitle
+        ? `title:${variantTitle}`
+        : String(formData.get("targetId") || "").trim();
       const normalizeId = (id: string) => id.startsWith("gid://") ? id.slice(id.lastIndexOf("/") + 1) : id;
+      const normalizeTarget = (id: string) => id.startsWith("title:")
+        ? `title:${id.slice(6).trim().toLowerCase()}`
+        : normalizeId(id);
       const alreadyExists = (await listExclusionRules(shop)).some(
-        (rule) => rule.targetType === targetType && normalizeId(rule.targetId) === normalizeId(targetId),
+        (rule) => rule.targetType === targetType && normalizeTarget(rule.targetId) === normalizeTarget(targetId),
       );
       if (alreadyExists) return { ok: false, message: "This exclusion has already been added" };
 
@@ -375,7 +384,7 @@ export function SettingsView() {
   const [selectedRoutingMarket, setSelectedRoutingMarket] = useState<string>("DEFAULT");
   const [exclusionTargetType, setExclusionTargetType] = useState<"collection" | "product" | "variant">("collection");
   const [exclusionTargetId, setExclusionTargetId] = useState("");
-  const [selectedExclusionResource, setSelectedExclusionResource] = useState<{ title: string; id: string; image?: string } | null>(null);
+  const [selectedExclusionResource, setSelectedExclusionResource] = useState<{ title: string; id: string; image?: string; variantTitle?: string } | null>(null);
   const fetcher = useFetcher<typeof action>();
   const exclusionFetcher = useFetcher<typeof action>();
   const isAddingExclusion = exclusionFetcher.state === "submitting"
@@ -401,9 +410,10 @@ export function SettingsView() {
     const title = resourceDetails.displayName
       ? `${resourceDetails.product?.title || "Product"} / ${resourceDetails.title}`
       : resourceDetails.title;
+    const variantTitle = exclusionTargetType === "variant" ? resourceDetails.title : undefined;
 
     setExclusionTargetId(resourceDetails.id);
-    setSelectedExclusionResource({ id: resourceDetails.id, title, image });
+    setSelectedExclusionResource({ id: resourceDetails.id, title, image, variantTitle });
   }
 
   useEffect(() => {
@@ -424,14 +434,14 @@ export function SettingsView() {
           className={`returbo-pill-btn ${activeTab === "general" ? "active" : ""}`}
           onClick={() => setActiveTab("general")}
         >
-          General
+          General settings
         </button>
         <button
           type="button"
           className={`returbo-pill-btn ${activeTab === "compliance" ? "active" : ""}`}
           onClick={() => setActiveTab("compliance")}
         >
-          Compliance
+          Special settings
         </button>
         <button
           type="button"
@@ -443,7 +453,51 @@ export function SettingsView() {
       </div>
 
       <div style={{ display: activeTab === "general" ? "block" : "none" }}>
-        <ReturnReasonsSection reasons={data.reasons} />
+        <ReturnReasonsSection
+          reasons={data.reasons}
+          claimRequiresPhoto={data.settings.claimRequiresPhoto}
+        />
+
+        <div className="returbo-card" style={{ marginBottom: 24 }}>
+          <div className="returbo-card-header">
+            <h2 className="returbo-card-title">Reviewing and pre-approving return requests</h2>
+            <p className="returbo-card-subtitle">
+              Choose whether requests are approved automatically or held for manual review before labels are sent. Automatic approval does not issue refunds; refunds still follow your normal review process.
+            </p>
+          </div>
+          <Form method="post">
+            <input type="hidden" name="_action" value="save_approval_settings" />
+            <div style={{ display: "flex", flexDirection: "column", gap: 12, marginBottom: 18 }}>
+              <div style={{ display: "flex", alignItems: "center", gap: 10, fontSize: 13 }}>
+                <input
+                  type="radio"
+                  id="auto-approve-requests-yes"
+                  aria-labelledby="auto-approve-requests-yes-label"
+                  name="autoApproveRequests"
+                  value="true"
+                  defaultChecked={data.settings.autoApproveRequests}
+                  style={{ accentColor: "var(--returbo-pink)" }}
+                />
+                <span id="auto-approve-requests-yes-label"><strong>Automatically pre-approve all your return requests</strong></span>
+              </div>
+              <div style={{ display: "flex", alignItems: "center", gap: 10, fontSize: 13 }}>
+                <input
+                  type="radio"
+                  id="auto-approve-requests-no"
+                  aria-labelledby="auto-approve-requests-no-label"
+                  name="autoApproveRequests"
+                  value="false"
+                  defaultChecked={!data.settings.autoApproveRequests}
+                  style={{ accentColor: "var(--returbo-pink)" }}
+                />
+                <span id="auto-approve-requests-no-label"><strong>Manually pre-approve all your return requests</strong></span>
+              </div>
+            </div>
+            <button type="submit" className="returbo-btn-primary">Save approval settings</button>
+          </Form>
+        </div>
+
+        <ReturnImageCommentSection config={data.returnImageCommentConfig} />
 
         {/* Request deadline card */}
         <div className="returbo-card" style={{ marginBottom: 22 }}>
@@ -456,7 +510,7 @@ export function SettingsView() {
             </p>
           </div>
 
-          <Form method="post">
+          <Form method="post" id="save-settings-form">
             <input type="hidden" name="_action" value="save_settings" />
 
             <div style={{ display: "flex", flexDirection: "column", gap: 18 }}>
@@ -566,29 +620,11 @@ export function SettingsView() {
                 <label style={{ display: "flex", alignItems: "center", gap: 8, fontSize: 13, color: "#374151", cursor: "pointer" }}>
                   <input
                     type="checkbox"
-                    name="autoRefundOnInspection"
-                    defaultChecked={data.settings.autoRefundOnInspection}
-                    style={{ width: 15, height: 15, accentColor: "#181818", cursor: "pointer" }}
-                  />
-                  <span>Auto refund on inspection</span>
-                </label>
-                <label style={{ display: "flex", alignItems: "center", gap: 8, fontSize: 13, color: "#374151", cursor: "pointer" }}>
-                  <input
-                    type="checkbox"
                     name="refundShippingCost"
                     defaultChecked={data.settings.refundShippingCost}
                     style={{ width: 15, height: 15, accentColor: "#181818", cursor: "pointer" }}
                   />
                   <span>Include shipping in refunds</span>
-                </label>
-                <label style={{ display: "flex", alignItems: "center", gap: 8, fontSize: 13, color: "#374151", cursor: "pointer" }}>
-                  <input
-                    type="checkbox"
-                    name="claimRequiresPhoto"
-                    defaultChecked={data.settings.claimRequiresPhoto}
-                    style={{ width: 15, height: 15, accentColor: "#181818", cursor: "pointer" }}
-                  />
-                  <span>Require photo for complaints</span>
                 </label>
                 <div style={{ display: "flex", gap: 18, flexWrap: "wrap", marginTop: 4 }}>
                   <label style={{ display: "flex", alignItems: "center", gap: 8, fontSize: 12.5, color: "#374151" }}>
@@ -743,7 +779,6 @@ export function SettingsView() {
                     >
                       <option value="return">Return</option>
                       <option value="exchange">Exchange</option>
-                      <option value="complaint">Complaint</option>
                     </select>
                   </div>
                   <div>
@@ -817,47 +852,6 @@ export function SettingsView() {
       </div>
 
       <div style={{ display: activeTab === "compliance" ? "block" : "none" }}>
-        <div className="returbo-card" style={{ marginBottom: 24 }}>
-          <div className="returbo-card-header">
-            <h2 className="returbo-card-title">Reviewing and pre-approving return requests</h2>
-            <p className="returbo-card-subtitle">
-              Choose whether requests are approved automatically or held for manual review before labels are sent. Automatic approval does not issue refunds; refunds still follow your normal review process.
-            </p>
-          </div>
-          <Form method="post">
-            <input type="hidden" name="_action" value="save_approval_settings" />
-            <div style={{ display: "flex", flexDirection: "column", gap: 12, marginBottom: 18 }}>
-              <div style={{ display: "flex", alignItems: "center", gap: 10, fontSize: 13 }}>
-                <input
-                  type="radio"
-                  id="auto-approve-requests-yes"
-                  aria-labelledby="auto-approve-requests-yes-label"
-                  name="autoApproveRequests"
-                  value="true"
-                  defaultChecked={data.settings.autoApproveRequests}
-                  style={{ accentColor: "var(--returbo-pink)" }}
-                />
-                <span id="auto-approve-requests-yes-label"><strong>Automatically pre-approve all your return requests</strong></span>
-              </div>
-              <div style={{ display: "flex", alignItems: "center", gap: 10, fontSize: 13 }}>
-                <input
-                  type="radio"
-                  id="auto-approve-requests-no"
-                  aria-labelledby="auto-approve-requests-no-label"
-                  name="autoApproveRequests"
-                  value="false"
-                  defaultChecked={!data.settings.autoApproveRequests}
-                  style={{ accentColor: "var(--returbo-pink)" }}
-                />
-                <span id="auto-approve-requests-no-label"><strong>Manually pre-approve all your return requests</strong></span>
-              </div>
-            </div>
-            <button type="submit" className="returbo-btn-primary">Save approval settings</button>
-          </Form>
-        </div>
-
-        <ReturnImageCommentSection config={data.returnImageCommentConfig} />
-
         <div className="returbo-card">
           <div className="returbo-card-header">
             <h2 className="returbo-card-title">Exclusion rules</h2>
@@ -880,6 +874,9 @@ export function SettingsView() {
                 <s-option value="product">Product</s-option>
                 <s-option value="variant">Variant</s-option>
               </s-select>
+              <p style={{ color: "var(--returbo-text-muted)", fontSize: 12, margin: 0 }}>
+                Product excludes all variants of the selected product. Variant normally excludes only the selected variant.
+              </p>
               <s-button type="button" variant="secondary" onClick={chooseExclusionResource}>
                 Choose from store
               </s-button>
@@ -893,6 +890,13 @@ export function SettingsView() {
                   if (targetId !== selectedExclusionResource?.id) setSelectedExclusionResource(null);
                 }}
               />
+              <input type="hidden" name="variantTitle" value={selectedExclusionResource?.variantTitle ?? ""} />
+              {exclusionTargetType === "variant" && selectedExclusionResource?.variantTitle && (
+                <s-checkbox
+                  name="applyVariantTitleToAllProducts"
+                  label="Apply this variant title across all products"
+                />
+              )}
               {selectedExclusionResource && (
                 <div style={{ display: "flex", alignItems: "center", gap: 10, fontSize: 13 }}>
                   {selectedExclusionResource.image && (
@@ -942,7 +946,7 @@ export function SettingsView() {
             {data.exclusions.map((e) => (
               <div key={e.id} className="returbo-list-item">
                 <div>
-                  <strong>{e.targetType}</strong>: <code>{e.targetId}</code>{" "}
+                  <strong>{e.targetType === "variant" && e.targetId.startsWith("title:") ? "Variant title (all products)" : e.targetType}</strong>: <code>{e.targetType === "variant" && e.targetId.startsWith("title:") ? e.targetId.slice(6) : e.targetId}</code>{" "}
                   <span className="returbo-badge returbo-badge-gray" style={{ marginLeft: 6 }}>
                     returns: {String(e.appliesToReturns)} | exchanges: {String(e.appliesToExchanges)}
                   </span>

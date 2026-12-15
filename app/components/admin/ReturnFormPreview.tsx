@@ -21,7 +21,7 @@ export function ReturnFormPreview({
   logoUrl,
   storeName = "Grand Le Mar",
 }: ReturnFormPreviewProps) {
-  const [selectedType, setSelectedType] = useState<"return" | "exchange" | "complaint">("exchange");
+  const [selectedType, setSelectedType] = useState<"return" | "exchange">("exchange");
   const [selectedItems, setSelectedItems] = useState({ jacket: true, shirt: false });
   const [comment, setComment] = useState("");
 
@@ -441,33 +441,6 @@ export function ReturnFormPreview({
                 </div>
               </div>
 
-              {/* Complaint Card */}
-              <div
-                onClick={() => setSelectedType("complaint")}
-                style={{
-                  display: "flex",
-                  flexDirection: "column",
-                  alignItems: "flex-start",
-                  gap: 6,
-                  padding: "8px 6px",
-                  border: selectedType === "complaint" ? `1.5px solid ${primaryColor}` : "1px solid #e5e7eb",
-                  borderRadius: 6,
-                  background: selectedType === "complaint" ? secondaryBgColor : "#ffffff",
-                  cursor: "pointer",
-                  transition: "all 0.15s ease",
-                  boxSizing: "border-box",
-                }}
-              >
-                <div style={{ width: 16, height: 16, display: "flex", alignItems: "center" }}>
-                  <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#111827" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
-                    <path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z" />
-                  </svg>
-                </div>
-                <div style={{ display: "flex", flexDirection: "column", gap: 1 }}>
-                  <span style={{ fontSize: 11.5, fontWeight: 700, color: primaryTextColor }}>Complaint</span>
-                  <span style={{ fontSize: 9.5, color: "#64748b", lineHeight: 1.3 }}>Report an issue with this order.</span>
-                </div>
-              </div>
             </div>
 
             {/* Comment field */}

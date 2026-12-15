@@ -894,13 +894,11 @@ export default function ReturnDetailPage() {
                   <select
                     id="requestedResolution"
                     name="requestedResolution"
-                    defaultValue={rr.requestedResolution || "refund"}
+                    defaultValue={rr.requestedResolution === "store_credit" ? "store_credit" : "refund"}
                     className="returbo-detail-select"
                   >
                     <option value="refund">Refund to original payment</option>
                     <option value="store_credit">Store credit voucher</option>
-                    <option value="exchange">Exchange for replacement</option>
-                    <option value="replacement">Free replacement</option>
                   </select>
                   <button type="submit" className="returbo-btn-pink-outline">
                     Save resolution
@@ -1345,7 +1343,6 @@ export default function ReturnDetailPage() {
                     <option value="Label Created">Label Created</option>
                     <option value="In Transit">In Transit</option>
                     <option value="Received">Received</option>
-                    <option value="Inspected">Inspected</option>
                     <option value="Completed">Completed</option>
                   </select>
                   <button type="submit" className="returbo-btn-pink-outline">

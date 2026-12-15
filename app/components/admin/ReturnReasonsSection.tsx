@@ -14,11 +14,12 @@ export type ReturnReasonData = {
 
 type ReturnReasonsSectionProps = {
   reasons: ReturnReasonData[];
+  claimRequiresPhoto: boolean;
 };
 
 const getParentLabel = (reason: ReturnReasonData) => reason.parentLabel ?? "";
 
-export function ReturnReasonsSection({ reasons }: ReturnReasonsSectionProps) {
+export function ReturnReasonsSection({ reasons, claimRequiresPhoto }: ReturnReasonsSectionProps) {
   const fetcher = useFetcher<any>();
   let shopify: any = null;
   try {
@@ -39,9 +40,10 @@ export function ReturnReasonsSection({ reasons }: ReturnReasonsSectionProps) {
   const [hideReturns, setHideReturns] = useState(false);
   const [hideComplaints, setHideComplaints] = useState(false);
   const [showArchived, setShowArchived] = useState(false);
+  const [createdReasons, setCreatedReasons] = useState<ReturnReasonData[]>([]);
 
   // Deduplicate reasons by normalized labelEn to prevent duplicate UI entries
-  const uniqueReasons = reasons.filter(
+  const uniqueReasons = [...reasons, ...createdReasons].filter(
     (r, idx, arr) => idx === arr.findIndex((t) =>
       t.labelEn.toLowerCase().trim() === r.labelEn.toLowerCase().trim() &&
       getParentLabel(t) === getParentLabel(r)
@@ -90,12 +92,12 @@ export function ReturnReasonsSection({ reasons }: ReturnReasonsSectionProps) {
   useEffect(() => {
     setEditState(() => {
       const map: Record<string, { active: boolean }> = {};
-      for (const r of reasons) {
+      for (const r of [...reasons, ...createdReasons]) {
         map[r.id] = { active: r.active };
       }
       return map;
     });
-  }, [reasons]);
+  }, [reasons, createdReasons]);
 
   useEffect(() => {
     if (fetcher.state !== "idle" || !pendingReasonAction || !fetcher.data) return;
@@ -110,6 +112,11 @@ export function ReturnReasonsSection({ reasons }: ReturnReasonsSectionProps) {
         setNewReturnLabel("");
         setShowAddReturn(false);
       } else if (pendingReasonAction === "add-complaint") {
+        if (fetcher.data.reason) {
+          setCreatedReasons((current) => current.some((reason) => reason.id === fetcher.data.reason.id)
+            ? current
+            : [...current, fetcher.data.reason]);
+        }
         setNewComplaintLabel("");
         setShowAddComplaint(false);
       } else if (pendingReasonAction === "sub-reason") {
@@ -971,6 +978,17 @@ export function ReturnReasonsSection({ reasons }: ReturnReasonsSectionProps) {
                     </div>
                   )}
                 </div>
+
+                <label style={{ display: "flex", alignItems: "center", gap: 8, fontSize: 13, color: "#374151", cursor: "pointer", marginBottom: 16 }}>
+                  <input
+                    type="checkbox"
+                    name="claimRequiresPhoto"
+                    form="save-settings-form"
+                    defaultChecked={claimRequiresPhoto}
+                    style={{ width: 15, height: 15, accentColor: "#181818", cursor: "pointer" }}
+                  />
+                  <span>Require photo for complaints</span>
+                </label>
 
                 {/* Edit Mode Bottom Actions */}
                 <div style={{ display: "flex", justifyContent: "flex-end", gap: 12, borderTop: "1px solid #f3f4f6", paddingTop: 16 }}>

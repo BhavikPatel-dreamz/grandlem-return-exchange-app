@@ -1,0 +1,87 @@
+import { beforeEach, describe, expect, it, vi } from "vitest";
+
+const mocks = vi.hoisted(() => ({
+  prisma: {
+    returnRequest: { findFirst: vi.fn(), update: vi.fn() },
+    refundRecord: { create: vi.fn(), update: vi.fn() },
+  },
+  graphql: vi.fn(),
+}));
+
+vi.mock("../app/db.server", () => ({ default: mocks.prisma }));
+vi.mock("../app/shopify.server", () => ({
+  unauthenticated: { admin: async () => ({ admin: { graphql: mocks.graphql } }) },
+}));
+vi.mock("../app/services/settings.server", () => ({
+  getOrCreateSettings: async () => ({ refundShippingCost: false }),
+}));
+vi.mock("../app/services/email.server", () => ({ sendEventEmail: vi.fn(async () => ({ ok: true })) }));
+
+import { issueRefund } from "../app/services/refunds.server";
+
+describe("issueRefund", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    const request = {
+      id: "return-request-1",
+      shop: "example.myshopify.com",
+      shopifyOrderId: "gid://shopify/Order/1001",
+      orderNumber: "1001",
+      customerEmail: "customer@example.com",
+      type: "return",
+      requestedResolution: "store_credit",
+      returnFeeAmount: 0,
+      items: [{
+        id: "return-item-1",
+        shopifyLineItemId: "gid://shopify/LineItem/2001",
+        title: "Test item",
+        quantity: 1,
+        returnedQuantity: 1,
+        inspection: null,
+      }],
+      refunds: [],
+    };
+    mocks.prisma.returnRequest.findFirst.mockResolvedValue(request);
+    mocks.prisma.returnRequest.update.mockResolvedValue({});
+    mocks.prisma.refundRecord.create.mockResolvedValue({ id: "refund-record-1" });
+    mocks.prisma.refundRecord.update.mockResolvedValue({});
+    mocks.graphql
+      .mockResolvedValueOnce({
+        json: async () => ({
+          data: {
+            order: {
+              currencyCode: "USD",
+              totalPriceSet: { shopMoney: { amount: "600.00" } },
+              totalShippingPriceSet: { shopMoney: { amount: "0.00" } },
+              lineItems: {
+                edges: [{ node: {
+                  id: "gid://shopify/LineItem/2001",
+                  quantity: 1,
+                  discountedUnitPriceSet: { shopMoney: { amount: "500.00" } },
+                  title: "Test item",
+                } }],
+              },
+            },
+          },
+        }),
+      })
+      .mockResolvedValueOnce({
+        json: async () => ({
+          data: { refundCreate: { refund: { id: "gid://shopify/Refund/3001" }, userErrors: [] } },
+        }),
+      });
+  });
+
+  it("creates a store-credit refund with an idempotency key", async () => {
+    const result = await issueRefund("example.myshopify.com", "return-request-1", 590);
+
+    expect(result).toMatchObject({ ok: true, amount: 590 });
+    const [mutation, options] = mocks.graphql.mock.calls[1] as [string, { variables: { input: Record<string, any> } }];
+    expect(mutation).toContain('@idempotent(key: "refund-record-1")');
+    expect(options.variables.input.notify).toBe(true);
+    expect(options.variables.input.transactions).toEqual([]);
+    expect(options.variables.input.refundMethods).toEqual([
+      { storeCreditRefund: { amount: { amount: "590.00", currencyCode: "USD" } } },
+    ]);
+  });
+});

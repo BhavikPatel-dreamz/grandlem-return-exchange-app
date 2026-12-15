@@ -23,6 +23,7 @@ export type PortalLineItem = {
   quantity: number;
   purchasedQuantity: number;
   variantId: string | null;
+  variantTitle?: string | null;
   productId: string | null;
   collectionIds: string[];
   excluded: boolean;
@@ -47,6 +48,7 @@ export type PortalOrderResult = {
     currencyCode?: string | null;
     /** Total order value (shop currency), used for the % return fee. */
     totalPrice?: number | null;
+    shippingPrice?: number | null;
     fulfillmentLocationId?: string | null;
   };
   eligibleLineItemIds: string[];
@@ -127,13 +129,19 @@ function mapLineItems(node: any, requested: Map<string, number>): PortalLineItem
       quantity: remaining,
       purchasedQuantity: purchased,
       variantId: n.variant?.id ?? null,
+      variantTitle: n.variant?.title ?? null,
       productId: n.variant?.product?.id ?? null,
       // eslint-disable-next-line @typescript-eslint/no-explicit-any
       collectionIds: (n.variant?.product?.collections?.edges ?? []).map((c: any) => c.node.id),
       excluded: remaining === 0,
       variantPrice: n.variant?.price ?? null,
       paidUnitPrice: moneyAmount(n.discountedUnitPriceSet),
-      variantImage: n.variant?.image ? { url: n.variant.image.url, altText: n.variant.image.altText } : null,
+      variantImage: n.variant?.image || n.variant?.product?.featuredImage
+        ? {
+            url: (n.variant.image ?? n.variant.product.featuredImage).url,
+            altText: (n.variant.image ?? n.variant.product.featuredImage).altText,
+          }
+        : null,
     };
   });
 }
@@ -151,6 +159,7 @@ const ORDER_QUERY = `#graphql
           displayFulfillmentStatus
           currencyCode
           totalPriceSet { shopMoney { amount } }
+          totalShippingPriceSet { shopMoney { amount } }
           shippingAddress { name countryCodeV2 }
           fulfillmentOrders(first: 10) {
             edges {
@@ -174,6 +183,7 @@ const ORDER_QUERY = `#graphql
                   image { id url altText }
                   product {
                     id
+                    featuredImage { url altText }
                     collections(first: 20) {
                       edges { node { id } }
                     }
@@ -250,6 +260,7 @@ async function validateOrderNode(
     const excluded = await isItemExcluded(shop, {
       productId: item.productId ?? undefined,
       variantId: item.variantId ?? undefined,
+      variantTitle: item.variantTitle,
       collectionIds: item.collectionIds,
     }, requestType);
     item.excluded = excluded || item.quantity === 0;
@@ -288,6 +299,7 @@ async function validateOrderNode(
       market: node.shippingAddress?.countryCodeV2 ?? null,
       currencyCode: node.currencyCode ?? null,
       totalPrice: moneyAmount(node.totalPriceSet),
+      shippingPrice: moneyAmount(node.totalShippingPriceSet),
       fulfillmentLocationId,
     },
     eligibleLineItemIds,
@@ -325,6 +337,7 @@ const ORDER_BY_ID_QUERY = `#graphql
       displayFulfillmentStatus
       currencyCode
       totalPriceSet { shopMoney { amount } }
+      totalShippingPriceSet { shopMoney { amount } }
       shippingAddress { name countryCodeV2 }
       lineItems(first: 50) {
         edges {
@@ -337,10 +350,13 @@ const ORDER_BY_ID_QUERY = `#graphql
             discountedUnitPriceSet { shopMoney { amount } }
             variant {
               id
+                  title
+              title
               price
               image { id url altText }
               product {
                 id
+                featuredImage { url altText }
                 collections(first: 20) { edges { node { id } } }
               }
             }
@@ -509,6 +525,7 @@ export async function lookupAndValidateOrderBasic(
       market: node.shippingAddress?.countryCodeV2 ?? null,
       currencyCode: node.currencyCode ?? null,
       totalPrice: moneyAmount(node.totalPriceSet),
+      shippingPrice: moneyAmount(node.totalShippingPriceSet),
     },
     eligibleLineItemIds: lineItems.filter((li) => li.quantity > 0).map((li) => li.id),
     deadline: new Date().toISOString(),
@@ -516,6 +533,7 @@ export async function lookupAndValidateOrderBasic(
     reasons: allReasons.map((r) => ({
       id: r.id,
       labelEn: r.labelEn,
+      parentLabel: r.parentLabel,
       appliesTo: r.appliesTo,
     })),
   };
@@ -568,6 +586,7 @@ export async function lookupOrderForCustomerBasic(
       market: node.shippingAddress?.countryCodeV2 ?? null,
       currencyCode: node.currencyCode ?? null,
       totalPrice: moneyAmount(node.totalPriceSet),
+      shippingPrice: moneyAmount(node.totalShippingPriceSet),
     },
     eligibleLineItemIds: lineItems.filter((li) => li.quantity > 0).map((li) => li.id),
     deadline: new Date().toISOString(),
@@ -575,6 +594,7 @@ export async function lookupOrderForCustomerBasic(
     reasons: allReasons.map((r) => ({
       id: r.id,
       labelEn: r.labelEn,
+      parentLabel: r.parentLabel,
       appliesTo: r.appliesTo,
     })),
   };
