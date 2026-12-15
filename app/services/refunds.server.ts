@@ -135,6 +135,29 @@ export async function issueRefund(
 
   try {
     const { admin } = await getAdmin(shop);
+    const paymentRes = await admin.graphql(
+      `#graphql
+      query OrderPaymentTransactions($id: ID!) {
+        order(id: $id) {
+          transactions(first: 20) {
+            id
+            kind
+            status
+            gateway
+          }
+        }
+      }`,
+      { variables: { id: rr.shopifyOrderId } },
+    );
+    const paymentJson: any = await paymentRes.json();
+    const paymentTransaction = paymentJson?.data?.order?.transactions
+      ?.find((transaction: any) =>
+        (transaction.kind === "CAPTURE" || transaction.kind === "SALE") &&
+        transaction.status === "SUCCESS" &&
+        transaction.gateway,
+      );
+    if (!paymentTransaction) throw new Error("No successful payment transaction found for this order");
+
     const res = await admin.graphql(
       `#graphql
       mutation RefundCreate($input: RefundInput!) {
