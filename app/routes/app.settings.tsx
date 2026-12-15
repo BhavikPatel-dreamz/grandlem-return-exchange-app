@@ -360,7 +360,7 @@ const MARKET_INFO: Record<string, { label: string; flag: string; badge: string; 
   DEFAULT: {
     label: "Default",
     flag: "🌐",
-    badge: "All other markets",
+    badge: "Global",
     description: "Destination and carrier rules for all customer return requests not covered by a specific country rule.",
   },
   US: {
