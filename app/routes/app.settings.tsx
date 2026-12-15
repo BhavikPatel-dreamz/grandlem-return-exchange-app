@@ -34,7 +34,7 @@ import {
 } from "../services/deadline-extensions.server";
 import { syncCarriers, saveShippyproConnection, getShippyproConnection, maskShippyproKey } from "../services/shippypro.server";
 
-const ROUTING_MARKETS = ["DEFAULT", "US", "SE", "GB"] as const;
+const ROUTING_MARKETS = ["DEFAULT"] as const;
 const DEADLINE_UNIT_DAYS = { days: 1, weeks: 7, months: 30 } as const;
 
 function deadlineDaysFromForm(formData: FormData, prefix: "returnDeadline" | "exchangeDeadline") {
