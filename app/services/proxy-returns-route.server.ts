@@ -96,7 +96,7 @@ const COPY = {
     email: "Email/Phone number",
     orderNumberPlaceholder: "# 000001",
     emailPlaceholder: "example@mail.com",
-     findOrder: "Find my order",
+     findOrder: "FIND MY ORDER",
     returnPolicy: "Return policy",
     help: "Help?",
     next: "Next",
@@ -546,7 +546,7 @@ async function startScreen(
 
   return page({
     eyebrow: t.eyebrow,
-    title: t.guestHeading,
+    title: "",
     lead: t.guestIntro,
     body,
     showTopbar: true,
@@ -819,9 +819,12 @@ function detailsScreen(
   const returnFee = result.requestType === "return" && hasValidPrice
     ? computeReturnFee(model.settings, result.order.totalPrice ?? totalEstimated, totalEstimated)
     : 0;
+  const originalShipping = result.requestType === "return" && model.settings.refundShippingCost
+    ? result.order.shippingPrice ?? 0
+    : 0;
   const itemsTotalText = `${totalEstimated.toFixed(2)} ${orderCurrency}`;
   const displayTotal = hasValidPrice
-    ? `${Math.max(0, totalEstimated - returnFee).toFixed(2)} ${orderCurrency}`
+    ? `${Math.max(0, totalEstimated + originalShipping - returnFee).toFixed(2)} ${orderCurrency}`
     : result.order.lineItems[0]?.variantPrice
       ? `${result.order.lineItems[0].variantPrice}${orderCurrency ? ` ${orderCurrency}` : ""}`
       : `0.00 ${orderCurrency}`;
@@ -904,7 +907,10 @@ function detailsScreen(
   const chosenResolution = values?.resolution
     ? pickResolution(model.choices, values.resolution)
     : model.choices.fixed;
-  if (result.requestType === "return" && chosenResolution) {
+  if (result.requestType === "complaint") {
+    const complaintResolution = chosenResolution ?? model.choices.options[0];
+    if (complaintResolution) resolutionHtml = `<input type="hidden" name="resolution" value="${esc(complaintResolution)}">`;
+  } else if (result.requestType === "return" && chosenResolution) {
     resolutionHtml = `<input type="hidden" name="resolution" value="${esc(chosenResolution)}">`;
   } else if (model.choices.fixed) {
     resolutionHtml = `<input type="hidden" name="resolution" value="${esc(model.choices.fixed)}">`;
@@ -955,7 +961,7 @@ function detailsScreen(
     ${photoInputs}
     ${resolutionHtml}
 
-    <div class="glr-refund-banner">
+    ${result.requestType !== "complaint" ? `<div class="glr-refund-banner">
       <div class="glr-refund-banner-left">
         <div class="glr-refund-banner-icon">
           <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="#181818" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
@@ -967,13 +973,14 @@ function detailsScreen(
       </div>
       <div class="glr-refund-banner-amount">${esc(displayTotal)}</div>
     </div>
-    ${returnFee > 0
+    ${returnFee > 0 || originalShipping > 0
       ? `<div class="glr-refund-breakdown">
       <div class="glr-refund-breakdown-row"><span>${esc(t.itemsValue)}</span><span>${esc(itemsTotalText)}</span></div>
-      <div class="glr-refund-breakdown-row"><span>${esc(t.returnShippingFee)}</span><span>− ${esc(`${returnFee.toFixed(2)} ${orderCurrency}`)}</span></div>
+      ${originalShipping > 0 ? `<div class="glr-refund-breakdown-row"><span>Original shipping</span><span>+ ${esc(`${originalShipping.toFixed(2)} ${orderCurrency}`)}</span></div>` : ""}
+      ${returnFee > 0 ? `<div class="glr-refund-breakdown-row"><span>${esc(t.returnShippingFee)}</span><span>− ${esc(`${returnFee.toFixed(2)} ${orderCurrency}`)}</span></div>` : ""}
     </div>`
       : ""}
-    <div class="glr-refund-disclaimer">${esc(returnFee > 0 ? t.refundFeeDisclaimer : t.refundDisclaimer)}</div>
+    <div class="glr-refund-disclaimer">${esc(returnFee > 0 ? t.refundFeeDisclaimer : t.refundDisclaimer)}</div>` : ""}
 
     <button type="submit" class="glr-confirm-btn">${esc(confirmBtnText)}</button>
 
@@ -1300,7 +1307,7 @@ function orderFoundScreen(
   result: PortalOrderResult,
   back: LookupValues,
   opts: { error?: string } = {},
-  settings?: { labelTimingPerMarket?: string | null },
+  settings?: { labelTimingPerMarket?: string | null; claimRequiresPhoto?: boolean; claimMinPhotos?: number; claimMinCommentLength?: number },
 ): string {
   const order = result.order;
   const t = COPY[ctx.lang];
@@ -1400,34 +1407,68 @@ function orderFoundScreen(
       <div class="glr-type-desc">${esc(t.typeDescriptions.exchange)}</div>
     </div>
   </label>
-  <label class="glr-type-card" data-type="complaint">
-    <input type="radio" name="requestType" value="complaint" required>
-    <div class="glr-type-card-header">
-      <div class="glr-radio-circle"></div>
-      <div class="glr-type-icon">
-        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#111827" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
-          <path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/>
-        </svg>
-      </div>
-    </div>
-    <div class="glr-type-content">
-      <div class="glr-type-name">${esc(t.types.complaint)}</div>
-      <div class="glr-type-desc">${esc(t.typeDescriptions.complaint)}</div>
-    </div>
-  </label>
+  <input type="radio" name="requestType" value="complaint" style="display:none;">
 </div>`;
 
-  // 5. Reasons for each request type
-  const requestTypes: ProxyRequestType[] = ["return", "exchange", "complaint"];
+  // 5. Reasons for each request type. Complaint reasons are chosen from the return reason list.
+  const requestTypes: ProxyRequestType[] = ["return", "exchange"];
   const reasonSections = requestTypes.map((rt) => {
     const reasons = (result.reasons || []).filter((r) => {
       const applies = r.appliesTo.split(",").map((x) => x.trim().toLowerCase());
-      return applies.includes(rt) || applies.includes("any");
+      const complaintOnly = applies.includes("complaint")
+        && !applies.includes("return")
+        && !applies.includes("exchange")
+        && !applies.includes("any");
+      return applies.includes(rt) || applies.includes("any") || (rt === "return" && complaintOnly);
     });
     if (reasons.length === 0) return "";
-    const reasonOptions = reasons
-      .map((r) => `<option value="${esc(r.id)}">${esc(r.parentLabel ? `${r.parentLabel} / ${r.labelEn}` : r.labelEn)}</option>`)
-      .join("");
+    const orderWithSubReasons = (list: typeof reasons) => {
+      const topLevel = list.filter((r) => !r.parentLabel);
+      const children = list.filter((r) => Boolean(r.parentLabel));
+      const placed = new Set<string>();
+      const ordered: typeof reasons = [];
+      for (const parent of topLevel) {
+        ordered.push(parent);
+        for (const child of children) {
+          if (child.parentLabel!.toLowerCase() === parent.labelEn.toLowerCase()) {
+            ordered.push(child);
+            placed.add(child.id);
+          }
+        }
+      }
+      for (const child of children) {
+        if (!placed.has(child.id)) ordered.push(child);
+      }
+      return ordered;
+    };
+    const toOptionHtml = (r: (typeof reasons)[number]) => {
+      const applies = r.appliesTo.split(",").map((x) => x.trim().toLowerCase());
+      const complaintOnly = applies.includes("complaint")
+        && !applies.includes("return")
+        && !applies.includes("exchange")
+        && !applies.includes("any");
+      const optionType = complaintOnly ? "complaint" : applies.includes("any") || applies.includes("complaint") ? "both" : rt;
+      const labelHtml = r.parentLabel ? `&nbsp;&nbsp;&nbsp;&#8627; ${esc(r.labelEn)}` : esc(r.labelEn);
+      const subAttr = r.parentLabel ? ` data-sub-label="${esc(r.labelEn)}"` : "";
+      return `<option value="${esc(r.id)}" data-request-type="${optionType}"${subAttr}>${labelHtml}</option>`;
+    };
+    let reasonOptions: string;
+    if (rt === "return") {
+      const returnGroup = orderWithSubReasons(reasons.filter((r) => {
+        const applies = r.appliesTo.split(",").map((x) => x.trim().toLowerCase());
+        return applies.includes("return") || applies.includes("any") || !applies.includes("complaint");
+      }));
+      const complaintGroup = orderWithSubReasons(reasons.filter((r) => {
+        const applies = r.appliesTo.split(",").map((x) => x.trim().toLowerCase());
+        return applies.includes("complaint") && !applies.includes("return") && !applies.includes("exchange") && !applies.includes("any");
+      }));
+      reasonOptions = [
+        returnGroup.length ? `<optgroup label="${esc(t.types.return)}">${returnGroup.map(toOptionHtml).join("")}</optgroup>` : "",
+        complaintGroup.length ? `<optgroup label="${esc(t.types.complaint)}">${complaintGroup.map(toOptionHtml).join("")}</optgroup>` : "",
+      ].join("");
+    } else {
+      reasonOptions = orderWithSubReasons(reasons).map(toOptionHtml).join("");
+    }
     const reasonItems = order.lineItems
       .filter((li) => !li.excluded)
       .map((li) => `
@@ -1478,6 +1519,7 @@ function orderFoundScreen(
         ></textarea>
       </div>
       <div class="glr-char-counter" id="glr-char-count">0 / 500</div>
+      <div id="glr-complaint-comment-error" role="alert" style="display:none; margin-top:8px; color:#b42318; font-size:13px;"></div>
     </div>
   `;
 
@@ -1501,6 +1543,7 @@ function orderFoundScreen(
         <input type="file" id="glr-photo-input" name="photo" accept="image/*" multiple style="display:none;">
       </div>
       <div id="glr-files-selected-text" style="display:none; margin-top:6px; font-size:12px; color:#111827; font-weight:500;"></div>
+      <div id="glr-complaint-photo-error" role="alert" style="display:none; margin-top:8px; color:#b42318; font-size:13px;"></div>
     </div>
   `;
 
@@ -1523,14 +1566,18 @@ function orderFoundScreen(
   (function() {
     function initTypeSelect() {
       var returnAttachConfig = ${JSON.stringify(returnAttachConfig)};
+      var complaintPhotoConfig = { required: ${settings?.claimRequiresPhoto === true}, minPhotos: ${Math.max(1, settings?.claimMinPhotos ?? 1)} };
+      var complaintCommentMinLength = ${Math.max(0, settings?.claimMinCommentLength ?? 20)};
       var cards = document.querySelectorAll('.glr-type-card');
       var sections = document.querySelectorAll('.glr-reason-section');
       var commentRows = document.querySelectorAll('.return-comment-row');
       var photoRows = document.querySelectorAll('.return-photo-row');
       var commentField = document.getElementById('glr-comment-field');
       var charCount = document.getElementById('glr-char-count');
+      var complaintCommentError = document.getElementById('glr-complaint-comment-error');
       var fileInput = document.getElementById('glr-photo-input');
       var fileInfo = document.getElementById('glr-files-selected-text');
+      var complaintPhotoError = document.getElementById('glr-complaint-photo-error');
       var dropzone = document.getElementById('glr-dropzone');
       var itemCheckboxes = document.querySelectorAll('input[name="selected"]');
       var reasonFields = document.querySelectorAll('.glr-reason-item');
@@ -1552,7 +1599,8 @@ function orderFoundScreen(
             return input.value === field.dataset.itemId;
           });
           var selected = checkbox && checkbox.checked;
-          var typeMatches = field.parentElement && field.parentElement.dataset.requestType === selectedType;
+          var reasonSectionType = selectedType === 'complaint' ? 'return' : selectedType;
+          var typeMatches = field.parentElement && field.parentElement.dataset.requestType === reasonSectionType;
           var visible = Boolean(selected && typeMatches);
           field.style.display = visible ? 'block' : 'none';
           var reasonSelect = field.querySelector('select');
@@ -1568,15 +1616,17 @@ function orderFoundScreen(
       function updateType() {
         var checkedRadio = document.querySelector('input[name="requestType"]:checked');
         var selectedVal = checkedRadio ? checkedRadio.value : 'return';
+        var cardType = selectedVal === 'complaint' ? 'return' : selectedVal;
         cards.forEach(function(card) {
-          if (card.dataset.type === selectedVal) {
+          if (card.dataset.type === cardType) {
             card.classList.add('glr-type-card--selected');
           } else {
             card.classList.remove('glr-type-card--selected');
           }
         });
+        var reasonSectionType = selectedVal === 'complaint' ? 'return' : selectedVal;
         sections.forEach(function(sec) {
-          sec.style.display = sec.dataset.requestType === selectedVal ? 'block' : 'none';
+          sec.style.display = sec.dataset.requestType === reasonSectionType ? 'block' : 'none';
         });
         var showCommentForReturn = Boolean(returnAttachConfig.enabled && returnAttachConfig.commentMode !== 'disabled');
         var showPhotoForReturn = Boolean(returnAttachConfig.enabled && returnAttachConfig.imageUploadMode !== 'disabled');
@@ -1608,15 +1658,62 @@ function orderFoundScreen(
         card.addEventListener('click', function(e) {
           var radio = card.querySelector('input[type="radio"]');
           if (radio) {
+            if (radio.value === 'return') {
+              document.querySelectorAll('.glr-reason-section--return select option[data-request-type="complaint"]:checked').forEach(function(option) {
+                var sel = option.closest('select');
+                if (sel) sel.value = '';
+              });
+            }
             radio.checked = true;
             updateType();
           }
         });
       });
 
+      function syncSubReasonLabels(select, showArrowOnSelected) {
+        Array.prototype.forEach.call(select.options, function(opt) {
+          if (opt.dataset && opt.dataset.subLabel) {
+            opt.textContent = (!showArrowOnSelected && opt.selected)
+              ? opt.dataset.subLabel
+              : '\u00A0\u00A0\u00A0\u21B3 ' + opt.dataset.subLabel;
+          }
+        });
+      }
+
+      document.querySelectorAll('.glr-reason-item select').forEach(function(select) {
+        syncSubReasonLabels(select, false);
+        select.addEventListener('mousedown', function() { syncSubReasonLabels(select, true); });
+        select.addEventListener('focus', function() { syncSubReasonLabels(select, true); });
+        select.addEventListener('blur', function() { syncSubReasonLabels(select, false); });
+        select.addEventListener('change', function() {
+          syncSubReasonLabels(select, false);
+          var selectedOption = select.options[select.selectedIndex];
+          if (selectedOption && selectedOption.dataset.requestType === 'complaint') {
+            document.querySelectorAll('.glr-reason-section--return select option[data-request-type="return"]:checked').forEach(function(option) {
+              var sel = option.closest('select');
+              if (sel) sel.value = '';
+            });
+            var complaintRadio = document.querySelector('input[name="requestType"][value="complaint"]');
+            complaintRadio.checked = true;
+          } else if (selectedOption && selectedOption.dataset.requestType === 'return') {
+            document.querySelectorAll('.glr-reason-section--return select option[data-request-type="complaint"]:checked').forEach(function(option) {
+              var sel = option.closest('select');
+              if (sel) sel.value = '';
+            });
+            var returnRadio = document.querySelector('input[name="requestType"][value="return"]');
+            returnRadio.checked = true;
+          }
+          updateType();
+        });
+      });
+
       if (commentField && charCount) {
         commentField.addEventListener('input', function() {
           charCount.textContent = commentField.value.length + ' / 500';
+          if (complaintCommentError && commentField.value.trim().length >= complaintCommentMinLength) {
+            complaintCommentError.style.display = 'none';
+            complaintCommentError.textContent = '';
+          }
         });
       }
 
@@ -1627,6 +1724,45 @@ function orderFoundScreen(
             fileInfo.textContent = fileInput.files.length + ' file(s) selected: ' + Array.from(fileInput.files).map(function(f) { return f.name; }).join(', ');
           } else {
             fileInfo.style.display = 'none';
+          }
+          var validPhotoCount = Array.from(fileInput.files || []).filter(function(file) {
+            return file.size > 0 && file.type.startsWith('image/') && file.size <= ${MAX_PHOTO_SIZE};
+          }).length;
+          if (complaintPhotoError && validPhotoCount >= complaintPhotoConfig.minPhotos) {
+            complaintPhotoError.style.display = 'none';
+            complaintPhotoError.textContent = '';
+          }
+        });
+      }
+
+      var requestForm = fileInput && fileInput.closest('form');
+      if (requestForm) {
+        requestForm.addEventListener('submit', function(event) {
+          var checkedType = document.querySelector('input[name="requestType"]:checked');
+          var requestType = checkedType ? checkedType.value : 'return';
+          var commentTooShort = requestType === 'complaint'
+            && commentField
+            && commentField.value.trim().length < complaintCommentMinLength;
+          if (commentTooShort) {
+            event.preventDefault();
+            var selectedItemForComment = document.querySelector('input[name="selected"]:checked');
+            var commentItemCard = selectedItemForComment && selectedItemForComment.closest('.glr-product-card');
+            var commentItemTitle = commentItemCard && commentItemCard.querySelector('.glr-product-name');
+            complaintCommentError.textContent = 'The comment for ' + (commentItemTitle ? commentItemTitle.textContent.trim() : 'the selected item') + ' must be at least ' + complaintCommentMinLength + ' characters.';
+            complaintCommentError.style.display = 'block';
+            complaintCommentError.scrollIntoView({ behavior: 'smooth', block: 'center' });
+          }
+          var validPhotoCount = Array.from(fileInput.files || []).filter(function(file) {
+            return file.size > 0 && file.type.startsWith('image/') && file.size <= ${MAX_PHOTO_SIZE};
+          }).length;
+          if (requestType === 'complaint' && complaintPhotoConfig.required && validPhotoCount < complaintPhotoConfig.minPhotos) {
+            event.preventDefault();
+            var selectedItem = document.querySelector('input[name="selected"]:checked');
+            var itemCard = selectedItem && selectedItem.closest('.glr-product-card');
+            var itemTitle = itemCard && itemCard.querySelector('.glr-product-name');
+            complaintPhotoError.textContent = 'Add at least ' + complaintPhotoConfig.minPhotos + ' photo(s) for ' + (itemTitle ? itemTitle.textContent.trim() : 'the selected item') + '.';
+            complaintPhotoError.style.display = 'block';
+            complaintPhotoError.scrollIntoView({ behavior: 'smooth', block: 'center' });
           }
         });
       }

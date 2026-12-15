@@ -20,6 +20,7 @@ const world = vi.hoisted(() => {
     customerId: string | null;
     lineItems: { id: string; title: string; quantity: number; variantId: string; productId: string; price?: number }[];
     total?: number;
+    shippingPrice?: number;
     currencyCode?: string;
   };
   const state = {
@@ -122,11 +123,16 @@ vi.mock("../app/services/portal.server", () => {
     return {
       ok: true as const,
       shop,
-      order: { id: o.id, name: o.name, email: o.email, createdAt: o.createdAt, fulfillmentStatus: o.displayFulfillmentStatus, currencyCode: o.currencyCode ?? null, totalPrice: o.total ?? null, lineItems: o.lineItems.map((li) => ({ ...li, paidUnitPrice: li.price ?? null, collectionIds: [], excluded: false })) },
+      order: { id: o.id, name: o.name, email: o.email, createdAt: o.createdAt, fulfillmentStatus: o.displayFulfillmentStatus, currencyCode: o.currencyCode ?? null, totalPrice: o.total ?? null, shippingPrice: o.shippingPrice ?? null, lineItems: o.lineItems.map((li) => ({ ...li, paidUnitPrice: li.price ?? null, collectionIds: [], excluded: false })) },
       eligibleLineItemIds: o.lineItems.map((li) => li.id),
       deadline: new Date().toISOString(),
       requestType: "return" as const,
-      reasons: [],
+      reasons: state.reasons.filter((r) => r.shop === shop && r.active).map((r) => ({
+        id: r.id,
+        labelEn: r.labelEn,
+        labelSv: r.labelSv,
+        appliesTo: r.appliesTo,
+      })),
     };
   }
 
@@ -140,11 +146,16 @@ vi.mock("../app/services/portal.server", () => {
     return {
       ok: true as const,
       shop,
-      order: { id: o.id, name: o.name, email: o.email, createdAt: o.createdAt, fulfillmentStatus: o.displayFulfillmentStatus, currencyCode: o.currencyCode ?? null, totalPrice: o.total ?? null, lineItems: o.lineItems.map((li) => ({ ...li, paidUnitPrice: li.price ?? null, collectionIds: [], excluded: false })) },
+      order: { id: o.id, name: o.name, email: o.email, createdAt: o.createdAt, fulfillmentStatus: o.displayFulfillmentStatus, currencyCode: o.currencyCode ?? null, totalPrice: o.total ?? null, shippingPrice: o.shippingPrice ?? null, lineItems: o.lineItems.map((li) => ({ ...li, paidUnitPrice: li.price ?? null, collectionIds: [], excluded: false })) },
       eligibleLineItemIds: o.lineItems.map((li) => li.id),
       deadline: new Date().toISOString(),
       requestType: "return" as const,
-      reasons: [],
+      reasons: state.reasons.filter((r) => r.shop === shop && r.active).map((r) => ({
+        id: r.id,
+        labelEn: r.labelEn,
+        labelSv: r.labelSv,
+        appliesTo: r.appliesTo,
+      })),
     };
   }
 
@@ -220,7 +231,7 @@ vi.mock("../app/services/portal.server", () => {
     return {
       ok: true as const,
       shop,
-      order: { id: o.id, name: o.name, email: o.email, createdAt: o.createdAt, fulfillmentStatus: o.displayFulfillmentStatus, currencyCode: o.currencyCode ?? null, totalPrice: o.total ?? null, lineItems },
+      order: { id: o.id, name: o.name, email: o.email, createdAt: o.createdAt, fulfillmentStatus: o.displayFulfillmentStatus, currencyCode: o.currencyCode ?? null, totalPrice: o.total ?? null, shippingPrice: o.shippingPrice ?? null, lineItems },
       eligibleLineItemIds,
       deadline: new Date().toISOString(),
       requestType: requestType as "return" | "exchange" | "complaint",
@@ -492,8 +503,25 @@ describe("guest lookup", () => {
     expect(lookupHtml).toContain('name="selected" value="gid://shopify/LineItem/1"');
     expect(lookupHtml).toContain('aria-label="Select Wool Sweater" checked required');
     expect(lookupHtml).toContain("request a return or exchange (0 days).");
+    expect(lookupHtml).toContain('id="glr-complaint-photo-error" role="alert"');
+    expect(lookupHtml).toContain("requestType === 'complaint' && complaintPhotoConfig.required");
+    expect(lookupHtml).toContain('id="glr-complaint-comment-error" role="alert"');
+    expect(lookupHtml).toContain("commentField.value.trim().length < complaintCommentMinLength");
+    expect(lookupHtml).not.toContain('data-type="complaint"');
+    expect(lookupHtml).toContain('<option value="r_broken" data-request-type="complaint">Damaged</option>');
+    expect(lookupHtml).toContain("complaintRadio.checked = true");
+    expect(lookupHtml).not.toContain("option.disabled = selectedVal === 'complaint'");
+    expect(lookupHtml).toContain("returnRadio.checked = true");
     expect(html).toContain("Choose your refund method");
     expect(tokenFrom(html)).toBeTruthy();
+  });
+
+  it("complaint summary hides refund choices and estimated refund", async () => {
+    const { html } = await lookupAndSelectType(SHOP_A, "1001", "alice@example.com", "complaint");
+    expect(html).toContain("Your complaint summary");
+    expect(html).not.toContain("How would you like this settled?");
+    expect(html).not.toContain("Estimated refund");
+    expect(html).toContain('name="resolution" value="replacement"');
   });
 
   it("leaves multi-item orders unselected until the customer chooses", async () => {
@@ -618,35 +646,48 @@ describe("submit", () => {
   it("selects a refund method before showing the final summary", async () => {
     const order = state.orders[SHOP_A].find((o) => o.name === "#1001")!;
     order.lineItems[0].price = 100;
-    order.total = 200;
+    order.total = 220;
+    order.shippingPrice = 20;
     order.currencyCode = "USD";
-    state.settings[SHOP_A] = { returnFeeType: "percent", returnFeeValue: 5 };
-    await post(SHOP_A, { _stage: "lookup", orderNumber: "1001", email: "alice@example.com" });
-    const { html: methodHtml } = await post(SHOP_A, {
-      _stage: "select_request_type",
-      requestType: "return",
-      orderNumber: "1001",
-      email: "alice@example.com",
-      selected: "gid://shopify/LineItem/1",
-      "qty_gid://shopify/LineItem/1": "2",
-    });
-    expect(methodHtml).toContain("Choose your refund method");
-    const { html } = await post(SHOP_A, {
-      _stage: "select_refund_method",
-      orderToken: tokenFrom(methodHtml)!,
-      resolution: "store_credit",
-      orderNumber: "1001",
-      email: "alice@example.com",
-      selected: "gid://shopify/LineItem/1",
-      "qty_gid://shopify/LineItem/1": "2",
-    });
-    // 2 x 100 = 200 in items, 5% of the 200 order = 10 fee, 190 estimated.
-    expect(html).toContain("200.00 USD");
-    expect(html).toContain("Return shipping fee");
-    expect(html).toContain("190.00 USD");
-    expect(html).toContain("final refund amount is shown once your return label is created");
-    expect(html).toContain("Refund method");
-    expect(html).toContain("Store credit");
+    state.settings[SHOP_A] = { returnFeeType: "percent", returnFeeValue: 5, refundShippingCost: true };
+    const showSummary = async () => {
+      await post(SHOP_A, { _stage: "lookup", orderNumber: "1001", email: "alice@example.com" });
+      const { html: methodHtml } = await post(SHOP_A, {
+        _stage: "select_request_type",
+        requestType: "return",
+        orderNumber: "1001",
+        email: "alice@example.com",
+        selected: "gid://shopify/LineItem/1",
+        "qty_gid://shopify/LineItem/1": "2",
+      });
+      expect(methodHtml).toContain("Choose your refund method");
+      const { html } = await post(SHOP_A, {
+        _stage: "select_refund_method",
+        orderToken: tokenFrom(methodHtml)!,
+        resolution: "store_credit",
+        orderNumber: "1001",
+        email: "alice@example.com",
+        selected: "gid://shopify/LineItem/1",
+        "qty_gid://shopify/LineItem/1": "2",
+      });
+      return html;
+    };
+
+    const shippingIncludedHtml = await showSummary();
+    // $200 items + $20 original shipping - $11 (5% of $220) = $209.
+    expect(shippingIncludedHtml).toContain("200.00 USD");
+    expect(shippingIncludedHtml).toContain("Original shipping");
+    expect(shippingIncludedHtml).toContain("+ 20.00 USD");
+    expect(shippingIncludedHtml).toContain("Return shipping fee");
+    expect(shippingIncludedHtml).toContain("209.00 USD");
+    expect(shippingIncludedHtml).toContain("final refund amount is shown once your return label is created");
+    expect(shippingIncludedHtml).toContain("Refund method");
+
+    state.settings[SHOP_A].refundShippingCost = false;
+    const shippingExcludedHtml = await showSummary();
+    expect(shippingExcludedHtml).not.toContain("Original shipping");
+    expect(shippingExcludedHtml).toContain("189.00 USD");
+    expect(shippingIncludedHtml).toContain("Store credit");
   });
 
   it("creates a return with the chosen resolution and sends the email", async () => {

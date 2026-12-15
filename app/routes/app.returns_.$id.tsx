@@ -1342,7 +1342,6 @@ export default function ReturnDetailPage() {
                     <option value="Label Created">Label Created</option>
                     <option value="In Transit">In Transit</option>
                     <option value="Received">Received</option>
-                    <option value="Inspected">Inspected</option>
                     <option value="Completed">Completed</option>
                   </select>
                   <button type="submit" className="returbo-btn-pink-outline">
