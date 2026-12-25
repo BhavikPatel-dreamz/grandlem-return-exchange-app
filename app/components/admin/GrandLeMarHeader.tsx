@@ -10,12 +10,6 @@ const settingsIcon = (
   </svg>
 );
 
-const formIcon = (
-  <svg className="returbo-tab-icon" fill="none" stroke="currentColor" viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
-    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M7 21a4 4 0 01-4-4V5a2 2 0 012-2h4a2 2 0 012 2v12a4 4 0 01-4 4zm0 0h12a2 2 0 002-2v-4a2 2 0 00-2-2h-2.343M11 7.343l1.657-1.657a2 2 0 012.828 0l2.829 2.829a2 2 0 010 2.828l-8.486 8.485M7 17h.01" />
-  </svg>
-);
-
 const policyIcon = (
   <svg className="returbo-tab-icon" fill="none" stroke="currentColor" viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
     <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" />
@@ -30,7 +24,6 @@ const emailIcon = (
 
 const SETTINGS_TABS: { key: SettingsTab; label: string; to: string; icon: JSX.Element }[] = [
   { key: "settings", label: "General settings", to: "/app/settings", icon: settingsIcon },
-  { key: "form", label: "Return form design", to: "/app/email-templates?tab=form", icon: formIcon },
   { key: "policy", label: "Return policy", to: "/app/email-templates?tab=policy", icon: policyIcon },
   { key: "emails", label: "Customer emails", to: "/app/email-templates?tab=emails", icon: emailIcon },
 ];

@@ -1164,6 +1164,14 @@ function refundMethodScreen(
     selectedItemsSubtotal,
   );
   const creditAmount = Math.max(0, Math.round((selectedItemsSubtotal + originalShipping - returnFee + creditBonus) * 100) / 100);
+  const formattedCreditAmount = result.order.currencyCode
+    ? new Intl.NumberFormat("en", {
+        style: "currency",
+        currency: result.order.currencyCode,
+        minimumFractionDigits: 0,
+        maximumFractionDigits: 2,
+      }).format(creditAmount)
+    : creditAmount.toFixed(2);
   const methodControl = resolutionOptions.length > 1
     ? radioGroup({
         name: "resolution",
@@ -1171,6 +1179,11 @@ function refundMethodScreen(
         options: resolutionOptions.map((resolution) => ({
           value: resolution,
           label: resolutionLabel(ctx, resolution, model.choices),
+          labelHtml: resolution === "refund"
+            ? `Refund to the original payment method<br><small class="glr-choice-note">Please note: The return fee will be deducted from your refund</small>`
+            : resolution === "store_credit"
+              ? `Store Credit: ${esc(formattedCreditAmount)}<br><small class="glr-choice-note">Includes an additional 10% of your return value.</small>`
+              : undefined,
         })),
         selected: selectedResolution,
       })

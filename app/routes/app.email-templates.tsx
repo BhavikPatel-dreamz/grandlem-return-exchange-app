@@ -626,7 +626,7 @@ export default function EmailTemplatesPage() {
   const [searchParams] = useSearchParams();
   const tabParam = searchParams.get("tab");
   const section: "form" | "policy" | "emails" =
-    tabParam === "policy" || tabParam === "emails" ? tabParam : "form";
+    tabParam === "policy" ? "policy" : "emails";
 
   const [mode, setMode] = useState<"list" | "create" | "edit">("list");
   const [editingId, setEditingId] = useState<string | null>(null);
@@ -810,7 +810,7 @@ export default function EmailTemplatesPage() {
 
       {mode === "list" && (
         <div className="returbo-email-page">
-          <section className="returbo-card returbo-email-section" style={{ background: "#ffffff", padding: "24px 28px", display: section === "form" ? undefined : "none" }}>
+          <section className="returbo-card returbo-email-section" style={{ background: "#ffffff", padding: "24px 28px", display: "none" }}>
             <div className="returbo-card-header" style={{ marginBottom: 20 }}>
               <h2 className="returbo-card-title" style={{ fontSize: 20, fontWeight: 800, color: "#111827", margin: "0 0 6px 0" }}>
                 Return form design
