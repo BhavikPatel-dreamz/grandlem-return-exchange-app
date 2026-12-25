@@ -56,6 +56,8 @@ type ReturnMethod = {
   parcel?: { weight: number; length: number; width: number; height: number };
 };
 
+type VariantSearchResult = { id: string; title: string };
+
 function parseParcel(formData: FormData, market: string): ReturnMethod["parcel"] | null {
   const read = (field: string) => Number(String(formData.get(`parcel${field}_${market}`) || "").replace(",", "."));
   const parcel = { weight: read("Weight"), length: read("Length"), width: read("Width"), height: read("Height") };
@@ -115,7 +117,7 @@ export const loader = async ({ request }: LoaderFunctionArgs) => {
 };
 
 export const action = async ({ request }: ActionFunctionArgs) => {
-  const { session } = await authenticate.admin(request);
+  const { session, admin } = await authenticate.admin(request);
   const shop = session.shop;
   const formData = await request.formData();
   const intent = String(formData.get("_action") || "save_settings");
@@ -292,6 +294,34 @@ export const action = async ({ request }: ActionFunctionArgs) => {
       return { ok: true, message: "Exclusion rule created" };
     }
 
+    if (intent === "search_variant_titles") {
+      const query = String(formData.get("query") || "").trim();
+      if (!query) return { ok: true, variants: [] as VariantSearchResult[] };
+      const searchQuery = `title:"${query.replace(/\\/g, "\\\\").replace(/"/g, '\\"')}"`;
+      const response = await admin.graphql(
+        `#graphql
+        query SearchVariants($query: String!) {
+          productVariants(first: 100, query: $query) {
+            edges { node { id title } }
+          }
+        }`,
+        { variables: { query: searchQuery } },
+      );
+      const json = await response.json();
+      const variants: VariantSearchResult[] = [];
+      const seenTitles = new Set<string>();
+      for (const edge of json?.data?.productVariants?.edges || []) {
+        const node = edge?.node;
+        if (!node?.id || !node?.title) continue;
+        const title = String(node.title).trim();
+        const titleKey = title.toLowerCase();
+        if (seenTitles.has(titleKey)) continue;
+        seenTitles.add(titleKey);
+        variants.push({ id: String(node.id), title });
+      }
+      return { ok: true, variants };
+    }
+
     if (intent === "delete_exclusion") {
       await deleteExclusionRule(shop, String(formData.get("id")));
       return { ok: true, message: "Exclusion rule deleted" };
@@ -393,13 +423,21 @@ export function SettingsView() {
   const [exclusionTargetType, setExclusionTargetType] = useState<"collection" | "product" | "variant">("collection");
   const [exclusionTargetId, setExclusionTargetId] = useState("");
   const [selectedExclusionResource, setSelectedExclusionResource] = useState<{ title: string; id: string; image?: string; variantTitle?: string } | null>(null);
+  const [showVariantPicker, setShowVariantPicker] = useState(false);
+  const [variantSearch, setVariantSearch] = useState("");
   const fetcher = useFetcher<typeof action>();
   const exclusionFetcher = useFetcher<typeof action>();
+  const variantPickerFetcher = useFetcher<typeof action>();
   const isAddingExclusion = exclusionFetcher.state === "submitting"
     || (exclusionFetcher.state === "loading" && exclusionFetcher.data?.ok !== false);
   const shopify = useAppBridge();
 
   async function chooseExclusionResource() {
+    if (exclusionTargetType === "variant") {
+      setVariantSearch("");
+      setShowVariantPicker(true);
+      return;
+    }
     const selected = await shopify.resourcePicker({ type: exclusionTargetType, action: "select" });
     const resource = selected?.[0];
     if (!resource) return;
@@ -933,6 +971,49 @@ export function SettingsView() {
               <s-button type="button" variant="secondary" onClick={chooseExclusionResource}>
                 Choose from store
               </s-button>
+              {showVariantPicker && (
+                <div role="dialog" aria-modal="true" style={{ position: "fixed", inset: 0, zIndex: 1000, background: "rgba(0,0,0,.45)", display: "flex", alignItems: "center", justifyContent: "center", padding: 20 }}>
+                  <div style={{ background: "#fff", borderRadius: 12, width: "min(720px, 100%)", maxHeight: "80vh", overflow: "hidden", boxShadow: "0 10px 30px rgba(0,0,0,.2)" }}>
+                    <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", padding: "18px 20px", borderBottom: "1px solid #e5e7eb" }}>
+                      <strong>Select variant (please note: applies to every product in Shopify with this variant)</strong>
+                      <button type="button" onClick={() => setShowVariantPicker(false)} aria-label="Close" style={{ border: 0, background: "transparent", fontSize: 22, cursor: "pointer" }}>×</button>
+                    </div>
+                    <div style={{ padding: 16, borderBottom: "1px solid #e5e7eb", display: "flex", gap: 8 }}>
+                      <input
+                        value={variantSearch}
+                        onChange={(event) => setVariantSearch(event.currentTarget.value)}
+                        placeholder="Search variant title"
+                        style={{ flex: 1, minWidth: 0, height: 38, padding: "0 12px", border: "1px solid #9ca3af", borderRadius: 6 }}
+                      />
+                      <button
+                        type="button"
+                        onClick={() => variantPickerFetcher.submit({ _action: "search_variant_titles", query: variantSearch }, { method: "post" })}
+                        disabled={!variantSearch.trim() || variantPickerFetcher.state !== "idle"}
+                        style={{ padding: "0 16px", border: 0, borderRadius: 6, background: "#181818", color: "#fff", cursor: "pointer" }}
+                      >Search</button>
+                    </div>
+                    <div style={{ maxHeight: "55vh", overflowY: "auto" }}>
+                      {variantPickerFetcher.data?.ok && "variants" in variantPickerFetcher.data && variantPickerFetcher.data.variants.length === 0 && (
+                        <p style={{ padding: 20, color: "#6b7280" }}>No matching variants found.</p>
+                      )}
+                      {variantPickerFetcher.data?.ok && "variants" in variantPickerFetcher.data && variantPickerFetcher.data.variants.map((variant) => (
+                        <button
+                          type="button"
+                          key={variant.title.toLowerCase()}
+                          onClick={() => {
+                            setExclusionTargetId(variant.id);
+                            setSelectedExclusionResource({ id: variant.id, title: variant.title, variantTitle: variant.title });
+                            setShowVariantPicker(false);
+                          }}
+                          style={{ width: "100%", display: "flex", alignItems: "center", padding: "12px 16px", border: 0, borderBottom: "1px solid #f1f5f9", background: "#fff", textAlign: "left", cursor: "pointer" }}
+                        >
+                          <span>{variant.title}</span>
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                </div>
+              )}
               <s-text-field
                 name="targetId"
                 label="Target ID (GID/numeric)"

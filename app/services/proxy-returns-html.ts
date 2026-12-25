@@ -81,7 +81,7 @@ export function field(opts: {
 export function radioGroup(opts: {
   name: string;
   legend: string;
-  options: { value: string; label: string }[];
+  options: { value: string; label: string; labelHtml?: string }[];
   selected?: string;
 }): string {
   const items = opts.options
@@ -89,7 +89,7 @@ export function radioGroup(opts: {
       const checked = opts.selected ? o.value === opts.selected : i === 0;
       return `<label class="glr-choice"><input type="radio" name="${esc(opts.name)}" value="${esc(o.value)}"${
         checked ? " checked" : ""
-      } required> <span>${esc(o.label)}</span></label>`;
+      } required> <span>${o.labelHtml ?? esc(o.label)}</span></label>`;
     })
     .join("");
   return `<fieldset class="glr-choices"><legend>${esc(opts.legend)}</legend>${items}</fieldset>`;
@@ -138,7 +138,8 @@ const STYLES = `<style>
 .glr-choices { border: 0; padding: 0; margin: 0 0 1.25rem; }
 .glr-choices legend { padding: 0; margin-bottom: .5rem; font-weight: 600; }
 .glr-choice { display: flex; align-items: center; gap: .5rem; padding: .35rem 0; cursor: pointer; }
-.glr-choice input { margin: 0; width: 1.1rem; height: 1.1rem; }
+.glr-choice input { margin: .65rem 0 0; width: 1.1rem; height: 1.1rem; align-self: flex-start; }
+.glr-choice-note { display: block; opacity: .7; font-size: .85em; margin-top: .15rem; }
 .glr-meta { display: grid; grid-template-columns: max-content 1fr; gap: .25rem 1rem; margin: 0 0 1rem; }
 .glr-meta dt { opacity: .7; }
 .glr-meta dd { margin: 0; }

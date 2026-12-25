@@ -1,13 +1,42 @@
 # Learn more about configuring your app at https://shopify.dev/docs/apps/tools/cli/configuration
 
 client_id = "90700c187508ecf99225809faec20f69"
-name = "Grandlem Return App client"
+name = "Grandlem Return App - Client"
 application_url = "https://grandlem-return-exchange-app.vercel.app"
 embedded = true
 
+[build]
+automatically_update_urls_on_dev = true
+
+[webhooks]
+api_version = "2027-01"
+
+  [[webhooks.subscriptions]]
+  uri = "/webhooks/orders/paid"
+  topics = [ "orders/paid" ]
+
+  [[webhooks.subscriptions]]
+  uri = "/webhooks/app/uninstalled"
+  topics = [ "app/uninstalled" ]
+
+  [[webhooks.subscriptions]]
+  uri = "/webhooks/app/scopes_update"
+  topics = [ "app/scopes_update" ]
+
 [access_scopes]
 # Learn more at https://shopify.dev/docs/apps/tools/cli/configuration#access_scopes
-scopes = "write_products,write_metaobjects,write_metaobject_definitions,read_orders,write_orders,read_products,read_inventory,read_locations,read_merchant_managed_fulfillment_orders,write_inventory,read_customers,write_customers,read_draft_orders,write_draft_orders,read_fulfillments,write_fulfillments,write_app_proxy"
+scopes = "read_customers,read_draft_orders,read_fulfillments,read_inventory,read_locations,read_merchant_managed_fulfillment_orders,read_orders,read_products,write_app_proxy,write_customers,write_draft_orders,write_fulfillments,write_inventory,write_metaobject_definitions,write_metaobjects,write_orders,write_products"
+
+[auth]
+redirect_urls = [ "https://grandlem-return-exchange-app.vercel.app/api/auth" ]
+
+[app_proxy]
+url = "https://grandlem-return-exchange-app.vercel.app/proxy"
+subpath = "returns"
+prefix = "apps"
+
+[network_access]
+allowed_sources = [ ]
 
 [product.metafields.app.demo_info]
 type = "single_line_text_field"
@@ -33,30 +62,14 @@ required = true
 name = "Description"
 type = "multi_line_text_field"
 
-[webhooks]
-api_version = "2027-01"
-
-  [[webhooks.subscriptions]]
-  uri = "/webhooks/app/uninstalled"
-  topics = [ "app/uninstalled" ]
-
-  [[webhooks.subscriptions]]
-  uri = "/webhooks/app/scopes_update"
-  topics = [ "app/scopes_update" ]
-
-  [[webhooks.subscriptions]]
-  uri = "/webhooks/orders/paid"
-  topics = [ "orders/paid" ]
-
 [events]
 api_version = "2026-10"
 
   [[events.subscription]]
-  handle = "product-price-change"
   topic = "Product"
   actions = [ "update" ]
   triggers = [ "product.variants.price", "product.variants.compareAtPrice" ]
-  uri = "/webhooks/products/update"
+  uri = "https://grandlem-return-exchange-app.vercel.app/webhooks/products/update"
   query = """
   query product_variant_price_change($productId: ID!, $variantsId: ID!) {
     product(id: $productId) {
@@ -73,14 +86,4 @@ api_version = "2026-10"
   }
   """
   query_filter = "product.status:'ACTIVE'"
-
-[app_proxy]
-url = "/proxy"
-prefix = "apps"
-subpath = "returns"
-
-[auth]
-redirect_urls = [ "https://grandlem-return-exchange-app.vercel.app/api/auth" ]
-
-[build]
-automatically_update_urls_on_dev = true
+  handle = "product-price-change"
