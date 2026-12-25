@@ -27,7 +27,6 @@ import {
 import { DEFAULT_RETURN_POLICY_EN } from "../services/return-policy";
 import { SettingsLayout } from "../components/admin/SettingsLayout";
 import { ReturnFormPreview } from "../components/admin/ReturnFormPreview";
-import { EmailLayoutEditor } from "../components/admin/EmailLayoutEditor";
 import { EmailPreview } from "../components/admin/EmailPreview";
 
 export const loader = async ({ request }: LoaderFunctionArgs) => {
@@ -1577,16 +1576,6 @@ export default function EmailTemplatesPage() {
               )}
             </div>
           </section>
-
-          <div style={{ display: section === "emails" ? undefined : "none" }}>
-            <EmailLayoutEditor
-              initialLayout={data.emailLayout}
-              formLogoUrl={data.customization?.logoUrl || ""}
-              templates={data.templates}
-              returnsUrl={data.returnsUrl}
-              emailFrom={data.emailFrom}
-            />
-          </div>
 
           <section className="returbo-card returbo-email-section" style={{ display: section === "emails" ? undefined : "none" }}>
             <div className="returbo-card-header returbo-email-section-header">
