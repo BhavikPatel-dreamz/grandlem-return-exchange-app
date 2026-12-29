@@ -21,6 +21,7 @@ import {
   lookupOrderForCustomerBasic,
   portalErrorCodeToMessage,
   revalidateOrderById,
+  loadReplacementOptions,
   type CustomerOrderSummary,
   type PortalOrderResult,
 } from "./portal.server";
@@ -1509,24 +1510,16 @@ function orderFoundScreen(
   <input type="radio" name="requestType" value="complaint" style="display:none;">
 </div>`;
 
-  const replacementSection = result.replacementOptions.length > 0 ? `
+  const replacementSection = eligibleItems.length > 0 ? `
     <div id="glr-replacement-section" class="glr-field-block" style="display:none; margin-top:20px;">
       <label class="glr-form-label">Choose your replacement</label>
       <div class="glr-replacement-picker">
         <input type="search" id="glr-replacement-search" class="glr-custom-input" placeholder="Search products or variants" autocomplete="off" aria-controls="glr-replacement-product-list" aria-expanded="false" style="margin-bottom:10px;">
-        <div id="glr-replacement-product-list" class="glr-replacement-dropdown" role="listbox">
-          ${result.replacementOptions.map((option) => {
-            const label = `${option.productTitle} — ${option.title}`;
-            const image = option.imageUrl
-              ? `<img src="${esc(option.imageUrl)}" alt="${esc(option.title)}" class="glr-replacement-dropdown-image">`
-              : `<span class="glr-replacement-dropdown-image glr-replacement-image--empty">📦</span>`;
-            return `<button type="button" class="glr-replacement-dropdown-option" data-search="${esc(label.toLowerCase())}" data-label="${esc(label)}" role="option">${image}<span class="glr-replacement-dropdown-label"><strong>${esc(option.productTitle)}</strong><span>${esc(option.title)}</span></span><strong class="glr-replacement-dropdown-price">${esc(option.price.toFixed(2))}</strong></button>`;
-          }).join("")}
-        </div>
+        <div id="glr-replacement-product-list" class="glr-replacement-dropdown" role="listbox"></div>
       </div>
       <div class="glr-replacement-groups">
         ${eligibleItems.map((li) => `
-          <div class="glr-replacement-group" data-replacement-item="${esc(li.id)}">
+          <div class="glr-replacement-group" data-replacement-item="${esc(li.id)}" data-replacement-product="${esc(li.productId)}">
             <div class="glr-replacement-for">Choose a replacement for <strong>${esc(li.title)}</strong></div>
             <div class="glr-replacement-options">
               ${(result.replacementOptions.filter((option) => option.productId === li.productId)).map((option) => `
@@ -1763,6 +1756,57 @@ function orderFoundScreen(
       });
       if (replacementSearch && replacementDropdown) {
         var replacementOptions = replacementDropdown.querySelectorAll('.glr-replacement-dropdown-option');
+        var replacementSearchTimer;
+        function renderReplacementResults(options) {
+          replacementDropdown.innerHTML = '';
+          options.forEach(function(option) {
+            var label = (option.productTitle || '') + ' — ' + (option.title || '');
+            var button = document.createElement('button');
+            button.type = 'button';
+            button.className = 'glr-replacement-dropdown-option';
+            button.setAttribute('data-search', label.toLowerCase());
+            button.setAttribute('data-label', label);
+            button.setAttribute('role', 'option');
+            var image = document.createElement('img');
+            image.className = 'glr-replacement-dropdown-image';
+            image.alt = option.title || '';
+            image.src = option.imageUrl || '';
+            if (!option.imageUrl) image.style.visibility = 'hidden';
+            var info = document.createElement('span');
+            info.className = 'glr-replacement-dropdown-label';
+            info.innerHTML = '<strong></strong><span></span>';
+            info.querySelector('strong').textContent = option.productTitle || '';
+            info.querySelector('span').textContent = option.title || '';
+            var price = document.createElement('strong');
+            price.className = 'glr-replacement-dropdown-price';
+            price.textContent = Number(option.price || 0).toFixed(2);
+            button.appendChild(image);
+            button.appendChild(info);
+            button.appendChild(price);
+            replacementDropdown.appendChild(button);
+          });
+          replacementOptions = replacementDropdown.querySelectorAll('.glr-replacement-dropdown-option');
+          replacementOptions.forEach(function(option) {
+            option.addEventListener('click', function() {
+              replacementSearch.value = option.dataset.label || '';
+              closeReplacementDropdown();
+            });
+          });
+          updateItemSelection();
+        }
+        function fetchReplacementResults(query) {
+          var data = new FormData();
+          data.append('_stage', 'replacement_search');
+          data.append('search', query);
+          fetch(window.location.href, { method: 'POST', body: data, headers: { 'Accept': 'application/json' } })
+            .then(function(response) { return response.ok ? response.json() : []; })
+            .then(function(options) {
+              renderReplacementResults(options);
+              replacementDropdown.classList.add('is-open');
+              replacementSearch.setAttribute('aria-expanded', 'true');
+            })
+            .catch(function() { renderReplacementResults([]); });
+        }
         function closeReplacementDropdown() {
           replacementDropdown.classList.remove('is-open');
           replacementSearch.setAttribute('aria-expanded', 'false');
@@ -1779,11 +1823,15 @@ function orderFoundScreen(
           replacementDropdown.classList.toggle('is-empty', visible === 0);
         }
         replacementSearch.addEventListener('focus', function() {
-          filterReplacementDropdown();
-          replacementDropdown.classList.add('is-open');
-          replacementSearch.setAttribute('aria-expanded', 'true');
+          closeReplacementDropdown();
         });
         replacementSearch.addEventListener('input', filterReplacementDropdown);
+        replacementSearch.addEventListener('input', function() {
+          var query = replacementSearch.value.trim();
+          clearTimeout(replacementSearchTimer);
+          if (query.length < 2) return;
+          replacementSearchTimer = setTimeout(function() { fetchReplacementResults(query); }, 250);
+        });
         replacementOptions.forEach(function(option) {
           option.addEventListener('click', function() {
             replacementSearch.value = option.dataset.label || '';
@@ -2280,6 +2328,15 @@ export async function handleProxyLoader({ request }: LoaderFunctionArgs) {
   return liquid(await startScreen(ctx), NO_STORE);
 };
 
+async function handleReplacementSearch(ctx: ProxyContext, formData: FormData) {
+  const search = String(formData.get("search") || "").trim();
+  if (search.length < 2) {
+    return new Response(JSON.stringify([]), { headers: { "Content-Type": "application/json", "Cache-Control": "no-store" } });
+  }
+  const options = await loadReplacementOptions(ctx.shop, search);
+  return new Response(JSON.stringify(options), { headers: { "Content-Type": "application/json", "Cache-Control": "no-store" } });
+}
+
 async function handleSelectRequestType(request: Request, ctx: ProxyContext, formData: FormData) {
   const requestType = parseRequestType(formData.get("requestType"));
 
@@ -2355,6 +2412,9 @@ export async function handleProxyAction({ request }: ActionFunctionArgs) {
 
   // Error screens return 200 on purpose so they still render inside the theme.
   switch (stage) {
+    case "replacement_search":
+      return await handleReplacementSearch(ctx, formData);
+
     case "lookup":
       // Guest form; also the fallback for logged-in customers (order not on their account).
       return liquid(await handleGuestLookup(request, ctx, formData), NO_STORE);
