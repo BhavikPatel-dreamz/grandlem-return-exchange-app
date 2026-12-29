@@ -594,6 +594,8 @@ type DetailsValues = {
   selected: Set<string>;
   qty: Record<string, string>;
   replacementVariant: Record<string, string>;
+  replacementProductTitle: Record<string, string>;
+  replacementPrice: Record<string, string>;
   reason: Record<string, string>;
   comment: Record<string, string>;
   photos: Record<string, PhotoAttachment[]>;
@@ -635,6 +637,8 @@ async function readDetailsValues(formData: FormData): Promise<DetailsValues> {
     selected: new Set(formData.getAll("selected").map(String)),
     qty: {},
     replacementVariant: {},
+    replacementProductTitle: {},
+    replacementPrice: {},
     reason: {},
     comment: {},
     photos: {},
@@ -643,6 +647,8 @@ async function readDetailsValues(formData: FormData): Promise<DetailsValues> {
     if (typeof val !== "string") continue;
     if (key.startsWith("qty_")) values.qty[key.slice(4)] = val;
     else if (key.startsWith("replacementVariant_")) values.replacementVariant[key.slice(19)] = val;
+    else if (key.startsWith("replacementProductTitle_")) values.replacementProductTitle[key.slice(24)] = val;
+    else if (key.startsWith("replacementPrice_")) values.replacementPrice[key.slice(17)] = val;
     else if (key.startsWith("reason_")) values.reason[key.slice(7)] = val;
     else if (key.startsWith("comment_")) values.comment[key.slice(8)] = val;
   }
@@ -695,7 +701,7 @@ function exchangePriceDifference(result: PortalOrderResult, values: DetailsValue
   return Array.from(values.selected).reduce((difference, id) => {
     const item = result.order.lineItems.find((lineItem) => lineItem.id === id);
     const option = result.replacementOptions.find((replacement) => replacement.id === values.replacementVariant[id]);
-    if (!item || !option || option.productId !== item.productId) return difference;
+    if (!item || !option) return difference;
     const originalPrice = typeof item.paidUnitPrice === "number"
       ? item.paidUnitPrice
       : Number(item.variantPrice?.replace(/[^0-9.]/g, "")) || 0;
@@ -1181,6 +1187,8 @@ function refundMethodScreen(
       <input type="hidden" name="comment_${esc(id)}" value="${esc(values.comment[id] || "")}">
       <input type="hidden" name="photo_${esc(id)}" value="${esc(JSON.stringify(values.photos[id] || []))}">
       ${result.requestType === "exchange" ? `<input type="hidden" name="replacementVariant_${esc(id)}" value="${esc(values.replacementVariant[id] || "")}">` : ""}
+      ${result.requestType === "exchange" && values.replacementProductTitle[id] ? `<input type="hidden" name="replacementProductTitle_${esc(id)}" value="${esc(values.replacementProductTitle[id])}">` : ""}
+      ${result.requestType === "exchange" && values.replacementPrice[id] ? `<input type="hidden" name="replacementPrice_${esc(id)}" value="${esc(values.replacementPrice[id])}">` : ""}
     `;
   }).join("");
   const resolutionOptions = result.requestType === "exchange" ? ["refund", "store_credit"] as Resolution[] : model.choices.options;
@@ -1766,6 +1774,11 @@ function orderFoundScreen(
             button.className = 'glr-replacement-dropdown-option';
             button.setAttribute('data-search', label.toLowerCase());
             button.setAttribute('data-label', label);
+            button.setAttribute('data-option-id', option.id || '');
+            button.setAttribute('data-product-title', option.productTitle || '');
+            button.setAttribute('data-variant-title', option.title || '');
+            button.setAttribute('data-price', String(option.price || 0));
+            button.setAttribute('data-image-url', option.imageUrl || '');
             button.setAttribute('role', 'option');
             var image = document.createElement('img');
             image.className = 'glr-replacement-dropdown-image';
@@ -1789,6 +1802,77 @@ function orderFoundScreen(
           replacementOptions.forEach(function(option) {
             option.addEventListener('click', function() {
               replacementSearch.value = option.dataset.label || '';
+              var matchingInput = Array.from(document.querySelectorAll('.glr-replacement-option-input')).find(function(input) {
+                return input.value === option.dataset.optionId;
+              });
+              var selectedItem = Array.from(itemCheckboxes).find(function(input) { return input.checked; });
+              var selectedItemId = selectedItem ? selectedItem.value : '';
+              var group = selectedItemId ? document.querySelector('[data-replacement-item="' + selectedItemId + '"]') : null;
+              if (!matchingInput && group) {
+                var optionsContainer = group.querySelector('.glr-replacement-options');
+                if (optionsContainer) {
+                  var label = document.createElement('label');
+                  label.className = 'glr-replacement-option';
+                  label.setAttribute('data-search', (option.dataset.label || '').toLowerCase());
+                  var input = document.createElement('input');
+                  input.type = 'radio';
+                  input.name = 'replacementVariant_' + selectedItemId;
+                  input.value = option.dataset.optionId || '';
+                  input.className = 'glr-replacement-option-input';
+                  input.setAttribute('data-item-id', selectedItemId);
+                  input.required = true;
+                  var image = document.createElement('span');
+                  image.className = 'glr-replacement-image glr-replacement-image--empty';
+                  image.textContent = '📦';
+                  if (option.dataset.imageUrl) {
+                    image = document.createElement('img');
+                    image.className = 'glr-replacement-image';
+                    image.src = option.dataset.imageUrl;
+                    image.alt = option.dataset.variantTitle || '';
+                  }
+                  var info = document.createElement('span');
+                  info.className = 'glr-replacement-option-info';
+                  var productTitle = document.createElement('strong');
+                  productTitle.textContent = option.dataset.productTitle || '';
+                  var variantTitle = document.createElement('span');
+                  variantTitle.textContent = option.dataset.variantTitle || '';
+                  info.appendChild(productTitle);
+                  info.appendChild(variantTitle);
+                  var price = document.createElement('span');
+                  price.className = 'glr-replacement-price';
+                  price.textContent = Number(option.dataset.price || 0).toFixed(2);
+                  label.appendChild(input);
+                  label.appendChild(image);
+                  label.appendChild(info);
+                  label.appendChild(price);
+                  optionsContainer.appendChild(label);
+                  matchingInput = input;
+                }
+              }
+            if (matchingInput) {
+                matchingInput.checked = true;
+                matchingInput.disabled = false;
+                var form = replacementSearch.closest('form');
+                if (form && selectedItemId) {
+                  var titleField = form.querySelector('[name="replacementProductTitle_' + selectedItemId + '"]');
+                  if (!titleField) {
+                    titleField = document.createElement('input');
+                    titleField.type = 'hidden';
+                    titleField.name = 'replacementProductTitle_' + selectedItemId;
+                    form.appendChild(titleField);
+                  }
+                  titleField.value = option.dataset.productTitle || '';
+                  var priceField = form.querySelector('[name="replacementPrice_' + selectedItemId + '"]');
+                  if (!priceField) {
+                    priceField = document.createElement('input');
+                    priceField.type = 'hidden';
+                    priceField.name = 'replacementPrice_' + selectedItemId;
+                    form.appendChild(priceField);
+                  }
+                  priceField.value = option.dataset.price || '0';
+                }
+                matchingInput.dispatchEvent(new Event('change', { bubbles: true }));
+              }
               closeReplacementDropdown();
             });
           });
@@ -2123,6 +2207,27 @@ async function handleSubmit(ctx: ProxyContext, formData: FormData) {
   const values = await readDetailsValues(formData);
   const fail = (error: string) => detailsScreen(ctx, result, model, rawToken, back, { error, values });
 
+  if (token.requestType === "exchange") {
+    for (const id of values.selected) {
+      const replacementId = values.replacementVariant[id];
+      if (result.replacementOptions.some((option) => option.id === replacementId)) continue;
+      const productTitle = values.replacementProductTitle[id];
+      if (!replacementId || !productTitle) continue;
+      const searchedOptions = await loadReplacementOptions(ctx.shop, productTitle);
+      const replacement = searchedOptions.find((option) => option.id === replacementId);
+      if (replacement) result.replacementOptions.push(replacement);
+      else if (Number.isFinite(Number(values.replacementPrice[id]))) {
+        result.replacementOptions.push({
+          id: replacementId,
+          productId: "",
+          title: "",
+          productTitle,
+          price: Number(values.replacementPrice[id]),
+        });
+      }
+    }
+  }
+
   // 3. Resolution must be one this shop allows for this request type.
   const exchangeDifference = token.requestType === "exchange" ? exchangePriceDifference(result, values) : 0;
   const resolution = token.requestType === "exchange" && exchangeDifference < 0
@@ -2146,7 +2251,7 @@ async function handleSubmit(ctx: ProxyContext, formData: FormData) {
     const qty = Number(values.qty[id]);
     if (!Number.isInteger(qty) || qty < 1 || qty > li.quantity) return fail(t.badQuantity(li.title));
 
-    if (token.requestType === "exchange" && !result.replacementOptions.some((option) => option.id === values.replacementVariant[id] && option.productId === li.productId)) {
+    if (token.requestType === "exchange" && !result.replacementOptions.some((option) => option.id === values.replacementVariant[id])) {
       return fail(`Choose a replacement for ${li.title}.`);
     }
 
