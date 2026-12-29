@@ -42,6 +42,8 @@ import {
   getOrCreateSettings,
   getReturnFormCustomization,
   getReturnImageCommentConfig,
+  getCommercialInvoiceConfig,
+  shouldIncludeCommercialInvoice,
 } from "./settings.server";
 import { computeReturnFee } from "./return-fee";
 import { getEffectiveDeadline, isExpired } from "./validation.server";
@@ -50,6 +52,7 @@ import { createReturnLabel } from "./shippypro.server";
 import { refundEmailVars } from "./refunds.server";
 import { sendEventEmail } from "./email.server";
 import prisma from "../db.server";
+import { commercialInvoiceUrl } from "./commercial-invoice.server";
 
 // Storefront return page served through the Shopify app proxy:
 //   https://{shop}/apps/returns  ->  {appUrl}/proxy
@@ -589,6 +592,7 @@ type DetailsValues = {
   resolution?: string;
   selected: Set<string>;
   qty: Record<string, string>;
+  replacementVariant: Record<string, string>;
   reason: Record<string, string>;
   comment: Record<string, string>;
   photos: Record<string, PhotoAttachment[]>;
@@ -629,6 +633,7 @@ async function readDetailsValues(formData: FormData): Promise<DetailsValues> {
     resolution: String(formData.get("resolution") || "") || undefined,
     selected: new Set(formData.getAll("selected").map(String)),
     qty: {},
+    replacementVariant: {},
     reason: {},
     comment: {},
     photos: {},
@@ -636,6 +641,7 @@ async function readDetailsValues(formData: FormData): Promise<DetailsValues> {
   for (const [key, val] of formData.entries()) {
     if (typeof val !== "string") continue;
     if (key.startsWith("qty_")) values.qty[key.slice(4)] = val;
+    else if (key.startsWith("replacementVariant_")) values.replacementVariant[key.slice(19)] = val;
     else if (key.startsWith("reason_")) values.reason[key.slice(7)] = val;
     else if (key.startsWith("comment_")) values.comment[key.slice(8)] = val;
   }
@@ -681,6 +687,19 @@ async function readDetailsValues(formData: FormData): Promise<DetailsValues> {
     }
   }
   return values;
+}
+
+function exchangePriceDifference(result: PortalOrderResult, values: DetailsValues): number {
+  if (result.requestType !== "exchange") return 0;
+  return Array.from(values.selected).reduce((difference, id) => {
+    const item = result.order.lineItems.find((lineItem) => lineItem.id === id);
+    const option = result.replacementOptions.find((replacement) => replacement.id === values.replacementVariant[id]);
+    if (!item || !option || option.productId !== item.productId) return difference;
+    const originalPrice = typeof item.paidUnitPrice === "number"
+      ? item.paidUnitPrice
+      : Number(item.variantPrice?.replace(/[^0-9.]/g, "")) || 0;
+    return difference + (option.price - originalPrice) * (Number(values.qty[id]) || item.quantity || 1);
+  }, 0);
 }
 
 function resolutionLabel(ctx: ProxyContext, r: Resolution, choices: ResolutionChoices, showBonus = true): string {
@@ -762,6 +781,7 @@ function detailsScreen(
   }
 
   // 3. Line items in Card 1 & Price calculation
+  const exchangeDifference = values ? exchangePriceDifference(result, values) : 0;
   let totalEstimated = 0;
   let hasValidPrice = false;
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -808,6 +828,9 @@ function detailsScreen(
             </div>
             ${reasonLabel ? `<div class="glr-summary-item-meta">${esc(reasonLabel)}</div>` : ""}
             <div class="glr-summary-item-qty">Qty: ${esc(qty)}</div>
+            ${result.requestType === "exchange" && values?.replacementVariant[li.id]
+              ? `<div class="glr-summary-item-meta">Replacement: ${esc(result.replacementOptions.find((option) => option.id === values.replacementVariant[li.id])?.productTitle || "Selected variant")}</div>`
+              : ""}
           </div>
           ${priceFormatted ? `<div class="glr-summary-item-price">${esc(priceFormatted)}</div>` : ""}
         </div>
@@ -902,12 +925,20 @@ function detailsScreen(
     })
     .join("\n");
 
+  const replacementInputs = result.requestType === "exchange"
+    ? Array.from(selectedIds)
+        .map((id) => `<input type="hidden" name="replacementVariant_${esc(id)}" value="${esc(values?.replacementVariant[id] || "")}">`)
+        .join("\n")
+    : "";
+
   // 6. Carry the chosen resolution into the final submission.
   let resolutionHtml = "";
   const resolutionPrompt = result.requestType === "return" ? t.refundMethodLegend : t.resolutionLegend;
-  const chosenResolution = values?.resolution
-    ? pickResolution(model.choices, values.resolution)
-    : model.choices.fixed;
+  const chosenResolution = result.requestType === "exchange" && (values?.resolution === "refund" || values?.resolution === "store_credit")
+    ? values.resolution
+    : values?.resolution
+      ? pickResolution(model.choices, values.resolution)
+      : model.choices.fixed;
   const creditBonus = chosenResolution === "store_credit"
     ? calculateStoreCreditBonus(totalEstimated, model.choices.storeCreditBonusPercent)
     : 0;
@@ -917,7 +948,7 @@ function detailsScreen(
   if (result.requestType === "complaint") {
     const complaintResolution = chosenResolution ?? model.choices.options[0];
     if (complaintResolution) resolutionHtml = `<input type="hidden" name="resolution" value="${esc(complaintResolution)}">`;
-  } else if (result.requestType === "return" && chosenResolution) {
+  } else if ((result.requestType === "return" || result.requestType === "exchange") && chosenResolution) {
     resolutionHtml = `<input type="hidden" name="resolution" value="${esc(chosenResolution)}">`;
   } else if (model.choices.fixed) {
     resolutionHtml = `<input type="hidden" name="resolution" value="${esc(model.choices.fixed)}">`;
@@ -966,6 +997,7 @@ function detailsScreen(
     ${reasonInputs}
     ${commentInputs}
     ${photoInputs}
+    ${replacementInputs}
     ${resolutionHtml}
 
     ${result.requestType !== "complaint" ? `<div class="glr-refund-banner">
@@ -976,9 +1008,13 @@ function detailsScreen(
             <line x1="2" y1="10" x2="22" y2="10"/>
           </svg>
         </div>
-        <span>${esc(chosenResolution === "store_credit" ? "Estimated store credit" : t.estimatedRefund)}</span>
+        <span>${esc(result.requestType === "exchange"
+          ? exchangeDifference < 0 ? (chosenResolution === "store_credit" ? "Estimated store credit" : "Refund due") : "Exchange price difference"
+          : chosenResolution === "store_credit" ? "Estimated store credit" : t.estimatedRefund)}</span>
       </div>
-      <div class="glr-refund-banner-amount">${esc(summaryDisplayTotal)}</div>
+      <div class="glr-refund-banner-amount">${esc(result.requestType === "exchange"
+        ? `${Math.abs(exchangeDifference).toFixed(2)} ${orderCurrency}`
+        : summaryDisplayTotal)}</div>
     </div>
     ${returnFee > 0 || originalShipping > 0 || creditBonus > 0
       ? `<div class="glr-refund-breakdown">
@@ -1118,7 +1154,7 @@ async function verifiedScreen(
       for (const id of values.selected) values.comment[id] = sharedComment;
     }
   }
-  if (result.requestType === "return" && values) {
+  if (values && (result.requestType === "return" || (result.requestType === "exchange" && exchangePriceDifference(result, values) < 0))) {
     return refundMethodScreen(ctx, result, model, token, back, values);
   }
   return detailsScreen(ctx, result, model, token, back, { values });
@@ -1143,10 +1179,11 @@ function refundMethodScreen(
       <input type="hidden" name="reason_${esc(id)}" value="${esc(values.reason[id] || "")}">
       <input type="hidden" name="comment_${esc(id)}" value="${esc(values.comment[id] || "")}">
       <input type="hidden" name="photo_${esc(id)}" value="${esc(JSON.stringify(values.photos[id] || []))}">
+      ${result.requestType === "exchange" ? `<input type="hidden" name="replacementVariant_${esc(id)}" value="${esc(values.replacementVariant[id] || "")}">` : ""}
     `;
   }).join("");
-  const resolutionOptions = model.choices.options;
-  const selectedResolution = values.resolution || model.choices.fixed || resolutionOptions[0] || "";
+  const resolutionOptions = result.requestType === "exchange" ? ["refund", "store_credit"] as Resolution[] : model.choices.options;
+  const selectedResolution = values.resolution || (result.requestType === "exchange" ? "refund" : model.choices.fixed || resolutionOptions[0] || "");
   const selectedItemsSubtotal = selectedIds.reduce((total, id) => {
     const item = result.order.lineItems.find((lineItem) => lineItem.id === id);
     if (!item) return total;
@@ -1156,6 +1193,7 @@ function refundMethodScreen(
     if (!Number.isFinite(unitPrice)) return total;
     return total + unitPrice * (Number(values.qty[id]) || item.quantity || 1);
   }, 0);
+  const exchangeRefundAmount = Math.max(0, -exchangePriceDifference(result, values));
   const creditBonus = calculateStoreCreditBonus(selectedItemsSubtotal, model.choices.storeCreditBonusPercent);
   const originalShipping = model.settings.refundShippingCost ? result.order.shippingPrice ?? 0 : 0;
   const returnFee = computeReturnFee(
@@ -1163,7 +1201,9 @@ function refundMethodScreen(
     result.order.totalPrice ?? selectedItemsSubtotal,
     selectedItemsSubtotal,
   );
-  const creditAmount = Math.max(0, Math.round((selectedItemsSubtotal + originalShipping - returnFee + creditBonus) * 100) / 100);
+  const creditAmount = result.requestType === "exchange"
+    ? Math.max(0, Math.round((exchangeRefundAmount + creditBonus) * 100) / 100)
+    : Math.max(0, Math.round((selectedItemsSubtotal + originalShipping - returnFee + creditBonus) * 100) / 100);
   const formattedCreditAmount = result.order.currencyCode
     ? new Intl.NumberFormat("en", {
         style: "currency",
@@ -1225,16 +1265,16 @@ function refundMethodScreen(
     : `<input type="hidden" name="orderNumber" value="${esc(back.orderNumber || "")}">
        <input type="hidden" name="email" value="${esc(back.email || "")}">`;
   const backForm = form(ctx, "select_request_type", `${changeFields}
-    <input type="hidden" name="requestType" value="return">
+    <input type="hidden" name="requestType" value="${esc(result.requestType)}">
     ${preservedInputs}
   `, { className: "glr-hidden", });
 
   return page({
-    title: t.refundMethodLegend,
+    title: result.requestType === "exchange" ? "Choose your refund method" : t.refundMethodLegend,
     body: `${errorBox(error)}
       <button type="button" class="glr-back-btn" onclick="this.nextElementSibling.submit()">${esc(t.backToDetails)}</button>
       ${backForm}
-      <div class="glr-summary-card"><h2 class="glr-summary-card-title">${esc(t.refundMethodLegend)}</h2>${selectionForm}</div>`,
+      <div class="glr-summary-card"><h2 class="glr-summary-card-title">${esc(result.requestType === "exchange" ? "Choose your refund method" : t.refundMethodLegend)}</h2>${selectionForm}</div>`,
     isSummaryPage: true,
     lang: ctx.lang,
     customization: getReturnFormCustomization(model.settings),
@@ -1469,6 +1509,44 @@ function orderFoundScreen(
   <input type="radio" name="requestType" value="complaint" style="display:none;">
 </div>`;
 
+  const replacementSection = result.replacementOptions.length > 0 ? `
+    <div id="glr-replacement-section" class="glr-field-block" style="display:none; margin-top:20px;">
+      <label class="glr-form-label">Choose your replacement</label>
+      <div class="glr-replacement-picker">
+        <input type="search" id="glr-replacement-search" class="glr-custom-input" placeholder="Search products or variants" autocomplete="off" aria-controls="glr-replacement-product-list" aria-expanded="false" style="margin-bottom:10px;">
+        <div id="glr-replacement-product-list" class="glr-replacement-dropdown" role="listbox">
+          ${result.replacementOptions.map((option) => {
+            const label = `${option.productTitle} — ${option.title}`;
+            const image = option.imageUrl
+              ? `<img src="${esc(option.imageUrl)}" alt="${esc(option.title)}" class="glr-replacement-dropdown-image">`
+              : `<span class="glr-replacement-dropdown-image glr-replacement-image--empty">📦</span>`;
+            return `<button type="button" class="glr-replacement-dropdown-option" data-search="${esc(label.toLowerCase())}" data-label="${esc(label)}" role="option">${image}<span class="glr-replacement-dropdown-label"><strong>${esc(option.productTitle)}</strong><span>${esc(option.title)}</span></span><strong class="glr-replacement-dropdown-price">${esc(option.price.toFixed(2))}</strong></button>`;
+          }).join("")}
+        </div>
+      </div>
+      <div class="glr-replacement-groups">
+        ${eligibleItems.map((li) => `
+          <div class="glr-replacement-group" data-replacement-item="${esc(li.id)}">
+            <div class="glr-replacement-for">Choose a replacement for <strong>${esc(li.title)}</strong></div>
+            <div class="glr-replacement-options">
+              ${(result.replacementOptions.filter((option) => option.productId === li.productId)).map((option) => `
+                <label class="glr-replacement-option" data-search="${esc(`${option.productTitle} ${option.title}`.toLowerCase())}">
+                  <input type="radio" name="replacementVariant_${esc(li.id)}" value="${esc(option.id)}" class="glr-replacement-option-input" data-item-id="${esc(li.id)}" disabled required>
+                  ${option.imageUrl ? `<img src="${esc(option.imageUrl)}" alt="${esc(option.title)}" class="glr-replacement-image">` : `<span class="glr-replacement-image glr-replacement-image--empty">📦</span>`}
+                  <span class="glr-replacement-option-info">
+                    <strong>${esc(option.productTitle)}</strong>
+                    <span>${esc(option.title)}</span>
+                  </span>
+                  <span class="glr-replacement-price">${esc(option.price.toFixed(2))}</span>
+                </label>
+              `).join("")}
+            </div>
+          </div>
+        `).join("")}
+      </div>
+    </div>
+  ` : "";
+
   // 5. Reasons for each request type. Complaint reasons are chosen from the return reason list.
   const requestTypes: ProxyRequestType[] = ["return", "exchange"];
   const reasonSections = requestTypes.map((rt) => {
@@ -1640,6 +1718,10 @@ function orderFoundScreen(
       var dropzone = document.getElementById('glr-dropzone');
       var itemCheckboxes = document.querySelectorAll('input[name="selected"]');
       var reasonFields = document.querySelectorAll('.glr-reason-item');
+      var replacementSection = document.getElementById('glr-replacement-section');
+      var replacementSearch = document.getElementById('glr-replacement-search');
+      var replacementDropdown = document.getElementById('glr-replacement-product-list');
+      var replacementInputs = document.querySelectorAll('.glr-replacement-option-input');
 
       function updateItemSelection() {
         var hasSelection = Array.from(itemCheckboxes).some(function(input) { return input.checked; });
@@ -1665,11 +1747,53 @@ function orderFoundScreen(
           var reasonSelect = field.querySelector('select');
           if (reasonSelect) reasonSelect.required = visible;
         });
+        if (replacementSection) {
+          var showReplacement = selectedType === 'exchange';
+          replacementSection.style.display = showReplacement ? 'block' : 'none';
+          replacementInputs.forEach(function(input) {
+            var checkbox = Array.from(itemCheckboxes).find(function(item) { return item.value === input.dataset.itemId; });
+            input.disabled = !showReplacement || !checkbox || !checkbox.checked;
+            input.required = showReplacement && Boolean(checkbox && checkbox.checked);
+          });
+        }
       }
 
       itemCheckboxes.forEach(function(input) {
         input.addEventListener('change', updateItemSelection);
       });
+      if (replacementSearch && replacementDropdown) {
+        var replacementOptions = replacementDropdown.querySelectorAll('.glr-replacement-dropdown-option');
+        function closeReplacementDropdown() {
+          replacementDropdown.classList.remove('is-open');
+          replacementSearch.setAttribute('aria-expanded', 'false');
+        }
+        function filterReplacementDropdown() {
+          var query = replacementSearch.value.toLowerCase().trim();
+          var visible = 0;
+          replacementOptions.forEach(function(option) {
+            var searchText = option.getAttribute('data-search') || '';
+            var matches = !query || searchText.indexOf(query) !== -1;
+            option.style.setProperty('display', matches ? 'flex' : 'none', 'important');
+            if (matches) visible += 1;
+          });
+          replacementDropdown.classList.toggle('is-empty', visible === 0);
+        }
+        replacementSearch.addEventListener('focus', function() {
+          filterReplacementDropdown();
+          replacementDropdown.classList.add('is-open');
+          replacementSearch.setAttribute('aria-expanded', 'true');
+        });
+        replacementSearch.addEventListener('input', filterReplacementDropdown);
+        replacementOptions.forEach(function(option) {
+          option.addEventListener('click', function() {
+            replacementSearch.value = option.dataset.label || '';
+            closeReplacementDropdown();
+          });
+        });
+        document.addEventListener('click', function(event) {
+          if (!replacementDropdown.parentElement.contains(event.target)) closeReplacementDropdown();
+        });
+      }
       updateItemSelection();
 
       function updateType() {
@@ -1871,6 +1995,7 @@ ${summary}
 ${productsHtml}
 ${deadlineBanner}
 ${typeCards}
+${replacementSection}
 ${reasonSections}
 ${commentSection}
 ${photoSection}
@@ -1951,9 +2076,12 @@ async function handleSubmit(ctx: ProxyContext, formData: FormData) {
   const fail = (error: string) => detailsScreen(ctx, result, model, rawToken, back, { error, values });
 
   // 3. Resolution must be one this shop allows for this request type.
-  const resolution = pickResolution(model.choices, values.resolution ?? null);
+  const exchangeDifference = token.requestType === "exchange" ? exchangePriceDifference(result, values) : 0;
+  const resolution = token.requestType === "exchange" && exchangeDifference < 0
+    ? (["refund", "store_credit"] as string[]).includes(values.resolution || "") ? values.resolution : null
+    : pickResolution(model.choices, values.resolution ?? null);
   if (!resolution) {
-    return token.requestType === "return"
+    return token.requestType === "return" || token.requestType === "exchange"
       ? refundMethodScreen(ctx, result, model, rawToken, back, values, t.pickResolution)
       : fail(t.pickResolution);
   }
@@ -1969,6 +2097,10 @@ async function handleSubmit(ctx: ProxyContext, formData: FormData) {
 
     const qty = Number(values.qty[id]);
     if (!Number.isInteger(qty) || qty < 1 || qty > li.quantity) return fail(t.badQuantity(li.title));
+
+    if (token.requestType === "exchange" && !result.replacementOptions.some((option) => option.id === values.replacementVariant[id] && option.productId === li.productId)) {
+      return fail(`Choose a replacement for ${li.title}.`);
+    }
 
     const reasonId = (values.reason[id] || "").trim() || null;
     if (model.reasons.length > 0 && !reasonId) return fail(t.pickReason(li.title));
@@ -2028,6 +2160,29 @@ async function handleSubmit(ctx: ProxyContext, formData: FormData) {
       where: { id: created.id },
       data: { requestedResolution: resolution },
     });
+    if (token.requestType === "exchange") {
+      const createdItems = await prisma.returnItem.findMany({ where: { returnRequestId: created.id } });
+      for (const createdItem of createdItems) {
+        const replacementId = values.replacementVariant[createdItem.shopifyLineItemId || ""];
+        const replacement = result.replacementOptions.find((option) => option.id === replacementId);
+        if (!replacement) continue;
+        const original = items.find((item) => item.shopifyLineItemId === createdItem.shopifyLineItemId);
+        const originalLine = original?.shopifyLineItemId
+          ? result.order.lineItems.find((lineItem) => lineItem.id === original.shopifyLineItemId)
+          : undefined;
+        const originalUnit = typeof originalLine?.paidUnitPrice === "number"
+          ? originalLine.paidUnitPrice
+          : Number(originalLine?.variantPrice?.replace(/[^0-9.]/g, "")) || 0;
+        await prisma.returnItem.update({
+          where: { id: createdItem.id },
+          data: {
+            replacementVariantId: replacement.id,
+            replacementTitle: `${replacement.productTitle} — ${replacement.title}`,
+            priceDifferenceStr: ((replacement.price - originalUnit) * (createdItem.quantity || 1)).toFixed(2),
+          },
+        });
+      }
+    }
   } catch (e) {
     console.error("[proxy returns] submit failed", e);
     return fail(t.submitFailed);
@@ -2036,7 +2191,18 @@ async function handleSubmit(ctx: ProxyContext, formData: FormData) {
   let labelUrl: string | null = null;
   let trackingUrl: string | null = null;
   if (settings.autoApproveRequests || getLabelTimingForMarket(settings.labelTimingPerMarket, result.order.market) === "immediate") {
-    const generated = await createReturnLabel(created.id);
+    // Do not make a customer submission wait on a slow carrier API.
+    // The label request continues in the background after the short timeout.
+    const labelGeneration = createReturnLabel(created.id);
+    const generated = await Promise.race([
+      labelGeneration,
+      new Promise<{ ok: false; error: string }>((resolve) => {
+        setTimeout(() => resolve({ ok: false, error: "Label generation timed out" }), 8000);
+      }),
+    ]);
+    if (!generated.ok && generated.error === "Label generation timed out") {
+      console.warn(`[Return Portal] Label generation is still running for request ${created.id}`);
+    }
     if (generated.ok) {
       const label = await prisma.returnLabel.findUnique({ where: { returnRequestId: created.id } });
       labelUrl = label?.labelUrl ?? null;
@@ -2048,7 +2214,14 @@ async function handleSubmit(ctx: ProxyContext, formData: FormData) {
   if (!customerEmail) {
     console.warn("[Return Portal] No customer email found on order, skipping confirmation email");
   } else {
-    const approvedEvent = token.requestType === "exchange" ? "exchange_approved" : "approved";
+    const invoiceConfig = getCommercialInvoiceConfig(settings);
+    const invoiceSettingsConfigured = invoiceConfig.countries.length > 0 || invoiceConfig.excludedCountries.length > 0;
+    const includeInvoice = token.requestType === "return" && shouldIncludeCommercialInvoice(result.order.market, settings);
+    const approvedEvent = token.requestType === "exchange"
+      ? "exchange_approved"
+      : invoiceSettingsConfigured
+        ? (includeInvoice ? "approved_with_invoice" : "approved_without_invoice")
+        : "approved";
     const sent = await sendEventEmail(ctx.shop, settings.autoApproveRequests ? approvedEvent : "received", ctx.lang, customerEmail, {
       customerName: result.order.customerName || customerEmail || "customer",
       orderNumber: result.order.name,
@@ -2056,6 +2229,7 @@ async function handleSubmit(ctx: ProxyContext, formData: FormData) {
       items: items.map((it) => it.title).join(", "),
       labelLink: labelUrl || "",
       trackingLink: trackingUrl || "",
+      invoiceLink: includeInvoice && labelUrl ? commercialInvoiceUrl(ctx.shop, created.id) : "",
       ...(token.requestType === "return" && labelUrl ? await refundEmailVars(ctx.shop, created.id) : {}),
     }).catch((e) => {
       console.error("[Return Portal] Failed to send confirmation email:", e);
@@ -2074,11 +2248,11 @@ async function handleSelectRefundMethod(ctx: ProxyContext, formData: FormData) {
   const back: LookupValues = {
     orderNumber: String(formData.get("orderNumber") || ""),
     email: String(formData.get("email") || ""),
-    requestType: "return",
+    requestType: String(formData.get("requestType") || "return") as ProxyRequestType,
   };
   const rawToken = String(formData.get("orderToken") || "");
   const token = verifyOrderToken(rawToken, ctx.shop);
-  if (!token || token.requestType !== "return" || (token.customerId && token.customerId !== ctx.loggedInCustomerId)) {
+  if (!token || (token.requestType !== "return" && token.requestType !== "exchange") || (token.customerId && token.customerId !== ctx.loggedInCustomerId)) {
     return await startScreen(ctx, { error: COPY[ctx.lang].sessionExpired, values: back });
   }
 
@@ -2089,7 +2263,9 @@ async function handleSelectRefundMethod(ctx: ProxyContext, formData: FormData) {
 
   const model = await loadDetailsModel(ctx, result);
   const values = await readDetailsValues(formData);
-  const resolution = pickResolution(model.choices, values.resolution ?? null);
+  const resolution = token.requestType === "exchange"
+    ? (["refund", "store_credit"] as string[]).includes(values.resolution || "") ? values.resolution : null
+    : pickResolution(model.choices, values.resolution ?? null);
   if (!resolution) {
     return refundMethodScreen(ctx, result, model, rawToken, back, values, COPY[ctx.lang].pickResolution);
   }

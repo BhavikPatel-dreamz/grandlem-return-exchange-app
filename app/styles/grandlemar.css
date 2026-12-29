@@ -113,6 +113,21 @@ s-page {
   color: #111827;
 }
 
+.returbo-top-nav-link.pending {
+  opacity: 0.6;
+  pointer-events: none;
+}
+
+.returbo-top-nav-link.pending::before {
+  content: "";
+  width: 12px;
+  height: 12px;
+  border: 2px solid currentColor;
+  border-top-color: transparent;
+  border-radius: 50%;
+  animation: returbo-nav-spin 0.7s linear infinite;
+}
+
 .returbo-top-nav-link.active {
   color: var(--returbo-pink);
 }
@@ -126,6 +141,10 @@ s-page {
   height: 3px;
   background-color: var(--returbo-pink);
   border-radius: 3px 3px 0 0;
+}
+
+@keyframes returbo-nav-spin {
+  to { transform: rotate(360deg); }
 }
 
 .returbo-tabs-bar {
@@ -1221,6 +1240,12 @@ s-button[variant="secondary"]::part(button) {
   max-width: 90%;
 }
 
+.returbo-email-field-content.is-expanded {
+  display: block;
+  overflow: visible;
+  text-overflow: clip;
+}
+
 /* Email Preview Modal */
 .returbo-email-modal-overlay {
   position: fixed;
@@ -1239,8 +1264,8 @@ s-button[variant="secondary"]::part(button) {
   border-radius: 12px;
   box-shadow: 0 25px 50px -12px rgba(0, 0, 0, 0.3);
   width: 100%;
-  max-width: 680px;
-  max-height: 88vh;
+  max-width: 920px;
+  max-height: 92vh;
   display: flex;
   flex-direction: column;
   overflow: hidden;
@@ -1316,21 +1341,21 @@ s-button[variant="secondary"]::part(button) {
   flex: 1;
   overflow-y: auto;
   background: #f1f5f9;
-  padding: 20px;
+  padding: 24px;
   display: flex;
   justify-content: center;
-  min-height: 480px;
+  min-height: 620px;
 }
 
 .returbo-email-modal-frame-wrap {
   width: 100%;
-  max-width: 600px;
+  max-width: 760px;
   background: #ffffff;
   border-radius: 8px;
   box-shadow: 0 4px 6px -1px rgba(0, 0, 0, 0.05), 0 2px 4px -2px rgba(0, 0, 0, 0.05);
   border: 1px solid #e2e8f0;
   overflow: hidden;
-  height: 520px;
+  height: min(680px, 70vh);
 }
 
 .returbo-email-modal-iframe {
@@ -1512,6 +1537,8 @@ s-button[variant="secondary"]::part(button) {
 .returbo-template-actions { display: flex; gap: 8px; flex: 0 0 auto; }
 .returbo-template-actions form { margin: 0; }
 .returbo-email-template-preview { max-height: 55px; margin: 14px 0 0; overflow: hidden; color: var(--returbo-text-secondary); font-size: 13px; line-height: 1.55; white-space: pre-line; }
+.returbo-email-content-toggle { margin-top: 8px; padding: 0; border: 0; background: transparent; color: #2563eb; font-size: 12.5px; cursor: pointer; }
+.returbo-email-content-toggle:hover { text-decoration: underline; }
 
 /* Returns Page - Modern Reference Design */
 .returbo-returns-container { max-width: 1140px; margin: 0 auto; }

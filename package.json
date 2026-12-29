@@ -2,7 +2,7 @@
   "name": "grandlem-return-exchange-app",
   "private": true,
   "scripts": {
-    "build": "prisma generate && if [ -n \"$DATABASE_URL\" ]; then prisma migrate deploy; fi && react-router build",
+     "build": "prisma generate && if [ -n \"$DATABASE_URL\" ]; then prisma migrate deploy; fi && react-router build",
     "dev": "shopify app dev --tunnel-url=https://grandlemar.dynamicdreamz.net:3006",
     "config:link": "shopify app config link",
     "generate": "shopify app generate",
@@ -31,6 +31,7 @@
     "@react-router/node": "7.18.2",
     "@react-router/serve": "7.18.2",
     "@shopify/app-bridge-react": "^4.2.4",
+    "@shopify/cli": "^5.0.2",
     "@shopify/shopify-app-react-router": "^4.0.0",
     "@shopify/shopify-app-session-storage-prisma": "^11.0.0",
     "isbot": "^5.1.31",
@@ -39,7 +40,6 @@
     "react-dom": "^18.3.1",
     "react-router": "7.18.2",
     "recharts": "^3.10.1",
-    "resend": "^6.39.0",
     "vite-tsconfig-paths": "^5.1.4"
   },
   "devDependencies": {

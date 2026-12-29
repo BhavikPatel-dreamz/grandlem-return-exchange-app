@@ -53,6 +53,9 @@ export async function createReturnRequest(input: CreateReturnRequestInput) {
       orderNumber: input.orderNumber ?? null,
       requestNumber,
       market: input.market ?? null,
+      // The portal passes the customer's country in `market`; keep the
+      // dedicated country field populated for commercial-invoice routing.
+      countryCode: input.market ?? "",
       customerEmail: input.customerEmail ?? null,
       customerName: input.customerName ?? null,
       type: input.type,

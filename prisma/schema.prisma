@@ -91,6 +91,9 @@ model Settings {
   defaultReturnMethodPerMarket String @default("{}")
   // JSON: { "SE": { name, address, city, zip, country }, ... }
   warehouseAddressesPerMarket String @default("{}")
+  // JSON arrays of ISO country codes for return-label invoice selection.
+  commercialInvoiceCountries         String @default("[]")
+  commercialInvoiceExcludedCountries String @default("[]")
   shopifyLocationIdPerMarket String @default("{}")
   // Phase 4B: per-shop ShippyPro credentials (encrypted at rest)
   shippyproApiKeyEncrypted String?
@@ -153,11 +156,20 @@ model EmailTemplate {
   language  String   // en | sv
   subject   String
   body      String
+  klaviyoTemplateId String?
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 
   @@unique([shop, event, language])
   @@index([shop])
+}
+
+model KlaviyoTemplateCache {
+  id        String   @id @default(cuid())
+  shop      String   @unique
+  templates String
+  updatedAt DateTime @updatedAt
+  createdAt DateTime @default(now())
 }
 
 model ReturnRequest {
@@ -232,6 +244,7 @@ model ReturnItem {
   itemResolution    String?
   // exchange
   replacementVariantId String?
+  replacementTitle String?
   priceDifferenceStr String? // stored as string e.g. "12.50"
   createdAt      DateTime @default(now())
   updatedAt      DateTime @updatedAt
