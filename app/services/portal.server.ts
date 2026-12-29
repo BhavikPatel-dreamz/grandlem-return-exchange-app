@@ -209,8 +209,8 @@ const ORDER_QUERY = `#graphql
 `;
 
 const EXCHANGE_OPTIONS_QUERY = `#graphql
-  query exchangeReplacementOptions($after: String) {
-    products(first: 250, after: $after, query: "status:active") {
+  query exchangeReplacementOptions($after: String, $query: String!) {
+    products(first: 250, after: $after, query: $query) {
       pageInfo { hasNextPage endCursor }
       nodes {
         title
@@ -229,16 +229,22 @@ const EXCHANGE_OPTIONS_QUERY = `#graphql
   }
 `;
 
-async function loadReplacementOptions(shop: string): Promise<PortalReplacementOption[]> {
+export async function loadReplacementOptions(shop: string, search = "", productIds: string[] = []): Promise<PortalReplacementOption[]> {
   try {
     const { admin } = await unauthenticated.admin(shop);
     const options: PortalReplacementOption[] = [];
     let after: string | null = null;
     let hasNextPage = true;
     while (hasNextPage) {
-      const response = await admin.graphql(EXCHANGE_OPTIONS_QUERY, { variables: { after } });
-      const json = await response.json();
-      const products = json?.data?.products;
+      const productIdQuery = productIds.length
+        ? ` AND (${productIds.map((id) => `id:${id.split("/").pop()}`).join(" OR ")})`
+        : "";
+      const query = search.trim()
+        ? `status:active AND title:*${search.trim().replace(/[\\"*]/g, "")}*`
+        : `status:active${productIdQuery}`;
+      const response: any = await admin.graphql(EXCHANGE_OPTIONS_QUERY, { variables: { after, query } });
+      const json: any = await response.json();
+      const products: any = json?.data?.products;
       // eslint-disable-next-line @typescript-eslint/no-explicit-any
       for (const product of (products?.nodes ?? []) as any[]) {
         // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -351,7 +357,9 @@ async function validateOrderNode(
   // ensure settings exist for shop (side effect ok)
   await getOrCreateSettings(shop);
   const reasons = await listReturnReasons(shop, true);
-  const replacementOptions = requestType === "exchange" ? await loadReplacementOptions(shop) : [];
+  const replacementOptions = requestType === "exchange"
+    ? await loadReplacementOptions(shop, "", lineItems.map((item) => item.productId).filter((id): id is string => Boolean(id)))
+    : [];
 
   return {
     ok: true,
