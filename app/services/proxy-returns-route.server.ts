@@ -946,7 +946,15 @@ function detailsScreen(
 
   const replacementInputs = result.requestType === "exchange"
     ? Array.from(selectedIds)
-        .map((id) => `<input type="hidden" name="replacementVariant_${esc(id)}" value="${esc(values?.replacementVariant[id] || "")}">`)
+        .map((id) => `${
+          `<input type="hidden" name="replacementVariant_${esc(id)}" value="${esc(values?.replacementVariant[id] || "")}">` +
+          (values?.replacementProductTitle[id]
+            ? `<input type="hidden" name="replacementProductTitle_${esc(id)}" value="${esc(values.replacementProductTitle[id])}">`
+            : "") +
+          (values?.replacementPrice[id]
+            ? `<input type="hidden" name="replacementPrice_${esc(id)}" value="${esc(values.replacementPrice[id])}">`
+            : "")
+        }`)
         .join("\n")
     : "";
 
