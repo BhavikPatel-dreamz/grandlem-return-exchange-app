@@ -377,7 +377,7 @@ export const action = async ({ request, params }: ActionFunctionArgs) => {
       const total = await applyReplacementVariants(actualId, reps);
       return { ok: true, message: `Replacements saved. Price difference total: ${total.toFixed(2)}` };
     }
-    if (intent === "exchange_payment_link") {
+    if (intent === "exchange_payment_link" || intent === "exchange_approve_without_payment") {
       if (rr.type !== "exchange") {
         return { ok: false, message: "This action is only available for exchange requests." };
       }
@@ -387,7 +387,8 @@ export const action = async ({ request, params }: ActionFunctionArgs) => {
       if (rr.status === "Awaiting Payment") {
         return { ok: false, message: "Payment is already pending for this exchange." };
       }
-      const result = await createExchangePaymentLink(shop, actualId, rr.customerEmail);
+      const waiveDifference = intent === "exchange_approve_without_payment";
+      const result = await createExchangePaymentLink(shop, actualId, rr.customerEmail, waiveDifference);
       if (result.required) {
         const emailResult = await sendEventEmail(shop, "payment_required", "en", rr.customerEmail || "", {
           customerName: rr.customerName || rr.customerEmail || "customer",
@@ -405,7 +406,7 @@ export const action = async ({ request, params }: ActionFunctionArgs) => {
         ? " Return label emailed to the customer."
         : ` The return label email was not sent: ${labelEmail.error}.`;
       if (!result.required) {
-        return { ok: labelEmail.ok, intent, message: `No additional payment required. Replacement order created: ${result.orderId}.${labelNote}` };
+        return { ok: labelEmail.ok, intent, message: `${waiveDifference ? "Exchange approved without payment" : "No additional payment required"}. Replacement order created: ${result.orderId}.${labelNote}` };
       }
       return { ok: labelEmail.ok, intent, message: `Payment link created: ${result.invoiceUrl}.${labelNote}` };
     }
@@ -1013,12 +1014,20 @@ export default function ReturnDetailPage() {
                   ) : rr.status === "Awaiting Payment" ? (
                     <span className="returbo-badge returbo-badge-yellow">Payment pending</span>
                   ) : (
-                    <Form method="post">
-                      <input type="hidden" name="_action" value="exchange_payment_link" />
-                      <button type="submit" className="returbo-btn-secondary">
-                        Create payment link / approve exchange
-                      </button>
-                    </Form>
+                    <>
+                      <Form method="post">
+                        <input type="hidden" name="_action" value="exchange_payment_link" />
+                        <button type="submit" className="returbo-btn-secondary">
+                          Create payment link / approve exchange
+                        </button>
+                      </Form>
+                      <Form method="post">
+                        <input type="hidden" name="_action" value="exchange_approve_without_payment" />
+                        <button type="submit" className="returbo-btn-secondary">
+                          Approve without payment
+                        </button>
+                      </Form>
+                    </>
                   )}
                 </div>
               </div>

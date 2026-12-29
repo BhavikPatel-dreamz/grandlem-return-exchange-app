@@ -247,6 +247,7 @@ export async function createExchangePaymentLink(
   shop: string,
   returnRequestId: string,
   email: string | null,
+  waiveDifference = false,
 ) {
   const rr = await prisma.returnRequest.findFirst({
     where: { id: returnRequestId, shop },
@@ -304,7 +305,7 @@ export async function createExchangePaymentLink(
     (sum, row) => sum + row.comparison.replacementPrice * row.quantity,
     0,
   );
-  const total = Math.max(0, replacementTotal - originalTotal);
+  const total = waiveDifference ? 0 : Math.max(0, replacementTotal - originalTotal);
 
   const { admin } = await unauthenticated.admin(shop);
   const orderId = rr.shopifyOrderId?.startsWith("gid://")
