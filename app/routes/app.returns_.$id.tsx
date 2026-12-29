@@ -15,6 +15,8 @@ import { calculateRefundPreview, issueRefund, refundEmailVars } from "../service
 import { createReplacementOrder } from "../services/replacement.server";
 import { decodeReason } from "../services/return-reasons.server";
 import { isTestShop, liveTestLabelsEnabled } from "../services/test-mode.server";
+import { commercialInvoiceUrl } from "../services/commercial-invoice.server";
+import { getCommercialInvoiceConfig, getOrCreateSettings, shouldIncludeCommercialInvoice } from "../services/settings.server";
 
 export const loader = async ({ request, params }: LoaderFunctionArgs) => {
   const { session, admin } = await authenticate.admin(request);
@@ -194,6 +196,7 @@ type ApprovalEmailRequest = {
   orderNumber: string | null;
   customerEmail: string | null;
   customerName: string | null;
+  countryCode?: string | null;
   items?: { title: string | null }[];
 };
 
@@ -201,25 +204,43 @@ type ApprovalEmailRequest = {
 async function sendApprovedReturnEmail(shop: string, rr: ApprovalEmailRequest) {
   if (!rr.customerEmail) return { ok: false, error: "Customer email is missing" };
 
+  // Temporary dev-only switch for testing Klaviyo approval flows without a
+  // configured ShippyPro carrier. Production still requires a real label.
+  const allowApprovalWithoutLabel =
+    process.env.NODE_ENV !== "production" && process.env.KLAVIYO_APPROVAL_WITHOUT_LABEL === "true";
+
   await repairInlineLabel(rr.id).catch(() => null);
   let label = await prisma.returnLabel.findUnique({ where: { returnRequestId: rr.id } });
   if (!label || label.status === "failed" || label.status === "voided" || !label.labelUrl) {
     const generated = await createReturnLabel(rr.id);
     if (!generated.ok) {
-      return { ok: false, error: `Return label generation failed: ${generated.error || "Unknown error"}` };
+      if (!allowApprovalWithoutLabel) {
+        return { ok: false, error: `Return label generation failed: ${generated.error || "Unknown error"}` };
+      }
+      console.warn(`[Approval] Continuing without a label for Klaviyo test event: ${generated.error || "Unknown error"}`);
+      label = null;
     }
-    label = await prisma.returnLabel.findUnique({ where: { returnRequestId: rr.id } });
+    if (generated.ok) label = await prisma.returnLabel.findUnique({ where: { returnRequestId: rr.id } });
   }
-  if (!label?.labelUrl) return { ok: false, error: "No return label URL was generated" };
+  if (!label?.labelUrl && !allowApprovalWithoutLabel) return { ok: false, error: "No return label URL was generated" };
 
   try {
-    const event = rr.type === "exchange" ? "exchange_approved" : "approved";
+    const settings = await getOrCreateSettings(shop);
+    const invoiceConfig = getCommercialInvoiceConfig(settings);
+    const invoiceSettingsConfigured = invoiceConfig.countries.length > 0 || invoiceConfig.excludedCountries.length > 0;
+    const includeInvoice = rr.type === "return" && shouldIncludeCommercialInvoice(rr.countryCode, settings);
+    const event = rr.type === "exchange"
+      ? "exchange_approved"
+      : invoiceSettingsConfigured
+        ? (includeInvoice ? "approved_with_invoice" : "approved_without_invoice")
+        : "approved";
     const result = await sendEventEmail(shop, event, "en", rr.customerEmail, {
       customerName: rr.customerName || rr.customerEmail,
       orderNumber: rr.orderNumber,
       items: (rr.items ?? []).map((it) => it.title).filter(Boolean).join(", "),
-      labelLink: label.labelUrl,
-      trackingLink: label.trackingUrl || "",
+      labelLink: label?.labelUrl || "",
+      trackingLink: label?.trackingUrl || "",
+      invoiceLink: includeInvoice && label?.labelUrl ? commercialInvoiceUrl(shop, rr.id) : "",
       ...(rr.type === "return" ? await refundEmailVars(shop, rr.id) : {}),
     });
     if (!result.ok) return { ok: false, error: "Approval email delivery failed" };

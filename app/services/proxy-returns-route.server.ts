@@ -42,6 +42,8 @@ import {
   getOrCreateSettings,
   getReturnFormCustomization,
   getReturnImageCommentConfig,
+  getCommercialInvoiceConfig,
+  shouldIncludeCommercialInvoice,
 } from "./settings.server";
 import { computeReturnFee } from "./return-fee";
 import { getEffectiveDeadline, isExpired } from "./validation.server";
@@ -50,6 +52,7 @@ import { createReturnLabel } from "./shippypro.server";
 import { refundEmailVars } from "./refunds.server";
 import { sendEventEmail } from "./email.server";
 import prisma from "../db.server";
+import { commercialInvoiceUrl } from "./commercial-invoice.server";
 
 // Storefront return page served through the Shopify app proxy:
 //   https://{shop}/apps/returns  ->  {appUrl}/proxy
@@ -2036,7 +2039,20 @@ async function handleSubmit(ctx: ProxyContext, formData: FormData) {
   let labelUrl: string | null = null;
   let trackingUrl: string | null = null;
   if (settings.autoApproveRequests || getLabelTimingForMarket(settings.labelTimingPerMarket, result.order.market) === "immediate") {
-    const generated = await createReturnLabel(created.id);
+    // Do not make a manual customer submission wait on a slow carrier API.
+    // The label request continues in the background after the short timeout.
+    const labelGeneration = createReturnLabel(created.id);
+    const generated = settings.autoApproveRequests
+      ? await labelGeneration
+      : await Promise.race([
+          labelGeneration,
+          new Promise<{ ok: false; error: string }>((resolve) => {
+            setTimeout(() => resolve({ ok: false, error: "Label generation timed out" }), 8000);
+          }),
+        ]);
+    if (!generated.ok && generated.error === "Label generation timed out") {
+      console.warn(`[Return Portal] Label generation is still running for request ${created.id}`);
+    }
     if (generated.ok) {
       const label = await prisma.returnLabel.findUnique({ where: { returnRequestId: created.id } });
       labelUrl = label?.labelUrl ?? null;
@@ -2048,7 +2064,14 @@ async function handleSubmit(ctx: ProxyContext, formData: FormData) {
   if (!customerEmail) {
     console.warn("[Return Portal] No customer email found on order, skipping confirmation email");
   } else {
-    const approvedEvent = token.requestType === "exchange" ? "exchange_approved" : "approved";
+    const invoiceConfig = getCommercialInvoiceConfig(settings);
+    const invoiceSettingsConfigured = invoiceConfig.countries.length > 0 || invoiceConfig.excludedCountries.length > 0;
+    const includeInvoice = token.requestType === "return" && shouldIncludeCommercialInvoice(result.order.market, settings);
+    const approvedEvent = token.requestType === "exchange"
+      ? "exchange_approved"
+      : invoiceSettingsConfigured
+        ? (includeInvoice ? "approved_with_invoice" : "approved_without_invoice")
+        : "approved";
     const sent = await sendEventEmail(ctx.shop, settings.autoApproveRequests ? approvedEvent : "received", ctx.lang, customerEmail, {
       customerName: result.order.customerName || customerEmail || "customer",
       orderNumber: result.order.name,
@@ -2056,6 +2079,7 @@ async function handleSubmit(ctx: ProxyContext, formData: FormData) {
       items: items.map((it) => it.title).join(", "),
       labelLink: labelUrl || "",
       trackingLink: trackingUrl || "",
+      invoiceLink: includeInvoice && labelUrl ? commercialInvoiceUrl(ctx.shop, created.id) : "",
       ...(token.requestType === "return" && labelUrl ? await refundEmailVars(ctx.shop, created.id) : {}),
     }).catch((e) => {
       console.error("[Return Portal] Failed to send confirmation email:", e);

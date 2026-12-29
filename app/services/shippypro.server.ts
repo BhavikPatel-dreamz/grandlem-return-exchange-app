@@ -661,6 +661,8 @@ export async function buildReturnShipment(rr: ReturnRequestForLabel): Promise<Re
         Description: it.title || "Returned item",
         Quantity: it.returnedQuantity || it.quantity,
         Value: unitValue.toFixed(2),
+        TotalValue: (unitValue * (it.returnedQuantity || it.quantity)).toFixed(2),
+        Currency: currencyCode || "",
         OriginCountry: itemCustoms?.countryCodeOfOrigin?.trim() || "",
         HSCode: itemCustoms?.harmonizedSystemCode?.trim() || "",
       };

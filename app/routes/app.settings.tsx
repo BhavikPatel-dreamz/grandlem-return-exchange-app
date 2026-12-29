@@ -13,6 +13,7 @@ import {
   parseJson,
   getReturnImageCommentConfig,
   updateReturnImageCommentConfig,
+  getCommercialInvoiceConfig,
 } from "../services/settings.server";
 import prisma from "../db.server";
 import { toCountryCode } from "../services/country-code";
@@ -93,6 +94,8 @@ export const loader = async ({ request }: LoaderFunctionArgs) => {
       labelTimingPerMarket: parseJson<Record<string, string>>(settings.labelTimingPerMarket, {}),
       defaultReturnMethodPerMarket: parseJson<Record<string, ReturnMethod>>(settings.defaultReturnMethodPerMarket, {}),
       warehouseAddressesPerMarket: parseJson<Record<string, Record<string, string>>>(settings.warehouseAddressesPerMarket, {}),
+      commercialInvoiceCountries: getCommercialInvoiceConfig(settings).countries,
+      commercialInvoiceExcludedCountries: getCommercialInvoiceConfig(settings).excludedCountries,
     },
     reasons,
     exclusions,
@@ -144,6 +147,21 @@ export const action = async ({ request }: ActionFunctionArgs) => {
         returnFeeValue: Number(formData.get("returnFeeValue") || 0),
       });
       return { ok: true, message: "Return shipping fee saved" };
+    }
+
+    if (intent === "save_commercial_invoice_settings") {
+      const parseCountries = (field: string) => [...new Set(String(formData.get(field) || "")
+        .split(/[\s,;]+/)
+        .map((value) => toCountryCode(value))
+        .filter((value) => /^[A-Z]{2}$/.test(value)))];
+      const countries = parseCountries("commercialInvoiceCountries");
+      const excludedCountries = parseCountries("commercialInvoiceExcludedCountries");
+      const overlap = countries.filter((country) => excludedCountries.includes(country));
+      if (overlap.length > 0) {
+        return { ok: false, message: `A country cannot be in both lists: ${overlap.join(", ")}` };
+      }
+      await updateSettings(shop, { commercialInvoiceCountries: countries, commercialInvoiceExcludedCountries: excludedCountries });
+      return { ok: true, message: "Commercial invoice country settings saved" };
     }
 
     if (intent === "save_store_credit_bonus") {
@@ -943,6 +961,49 @@ export function SettingsView() {
       </div>
 
       <div style={{ display: activeTab === "compliance" ? "block" : "none" }}>
+        <div className="returbo-card" style={{ marginBottom: 24 }}>
+          <div className="returbo-card-header">
+            <h2 className="returbo-card-title">Commercial invoice countries</h2>
+            <p className="returbo-card-subtitle">
+              Choose which customer countries receive a commercial invoice with their return label. Use ISO 2-letter country codes, separated by commas. Countries not in the required list receive the label-only email.
+            </p>
+          </div>
+          <Form method="post">
+            <input type="hidden" name="_action" value="save_commercial_invoice_settings" />
+            <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(260px, 1fr))", gap: 16 }}>
+              <div>
+                <label htmlFor="commercial-invoice-countries" style={{ display: "block", fontSize: 12.5, fontWeight: 600, color: "#374151", marginBottom: 6 }}>
+                  Countries requiring invoice
+                </label>
+                <input
+                  id="commercial-invoice-countries"
+                  name="commercialInvoiceCountries"
+                  defaultValue={data.settings.commercialInvoiceCountries.join(", ")}
+                  placeholder="e.g. US, GB"
+                  className="returbo-detail-input"
+                  style={{ width: "100%", height: 38, boxSizing: "border-box" }}
+                />
+              </div>
+              <div>
+                <label htmlFor="commercial-invoice-excluded-countries" style={{ display: "block", fontSize: 12.5, fontWeight: 600, color: "#374151", marginBottom: 6 }}>
+                  Countries not requiring invoice
+                </label>
+                <input
+                  id="commercial-invoice-excluded-countries"
+                  name="commercialInvoiceExcludedCountries"
+                  defaultValue={data.settings.commercialInvoiceExcludedCountries.join(", ")}
+                  placeholder="e.g. SE, DK"
+                  className="returbo-detail-input"
+                  style={{ width: "100%", height: 38, boxSizing: "border-box" }}
+                />
+              </div>
+            </div>
+            <p style={{ margin: "8px 0 14px", fontSize: 11.5, color: "#64748b" }}>
+              If a country appears in both fields, the settings will not be saved. An empty required-country list means no customers receive the invoice version.
+            </p>
+            <button type="submit" className="returbo-btn-primary">Save commercial invoice settings</button>
+          </Form>
+        </div>
         <div className="returbo-card">
           <div className="returbo-card-header">
             <h2 className="returbo-card-title">Exclusion rules</h2>

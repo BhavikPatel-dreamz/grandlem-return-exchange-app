@@ -1,5 +1,4 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
-import { listEmailTemplates } from "./email-templates.server";
 import { storefrontReturnsUrl } from "./storefront-links.server";
 import { getEmailLayout, getOrCreateSettings } from "./settings.server";
 import {
@@ -11,8 +10,8 @@ import {
   type EmailLayout,
   type EmailVars,
 } from "./email-layout";
-import { Resend } from "resend";
 import { emailRecipientFor } from "./test-mode.server";
+import { isKlaviyoConfigured, sendKlaviyoEvent } from "./klaviyo.server";
 
 export { renderTemplate, isHtmlBody } from "./email-layout";
 export type { EmailVars } from "./email-layout";
@@ -86,51 +85,15 @@ export async function sendEmail(
 
   if (!to.trim()) return { ok: false, provider: "none", error: "No recipient email address" };
 
-  const resendApiKey = process.env.RESEND_API_KEY
-    || (process.env.EMAIL_PROVIDER?.toLowerCase() === "resend" ? process.env.EMAIL_API_KEY : undefined);
-  if (resendApiKey) {
-    const from = sender?.trim() || process.env.EMAIL_FROM;
-    if (!from) {
-      console.error("[Email] EMAIL_FROM is required when using Resend.");
-      return { ok: false, provider: "resend", error: "No sender address: set the company sender email or EMAIL_FROM" };
-    }
-
-    try {
-      const { error } = await new Resend(resendApiKey).emails.send({
-        from,
-        to,
-        subject,
-        html,
-        text,
-      });
-      if (error) {
-        console.error(`[Email] Resend delivery failed: ${error.message}`);
-        return { ok: false, provider: "resend", error: error.message };
-      }
-      return { ok: true, provider: "resend" };
-    } catch (error) {
-      console.error("[Email] Resend delivery failed:", error);
-      return { ok: false, provider: "resend", error: error instanceof Error ? error.message : "Resend request failed" };
-    }
-  }
-
-  if (process.env.EMAIL_WEBHOOK_URL) {
-    try {
-      const res = await fetch(process.env.EMAIL_WEBHOOK_URL, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ to, subject, body, html, text }),
-      });
-      if (res.ok) return { ok: true, provider: "webhook" };
-      console.error(`[Email] Webhook delivery failed with status ${res.status}`);
-    } catch (error) {
-      console.error("[Email] Webhook delivery failed:", error);
-    }
-  }
-
-  // No provider configured: nothing is actually delivered, so report failure.
-  console.warn(`[Email] Not sent (set RESEND_API_KEY to enable delivery).\nTo: ${to}\nSubject: ${subject}\n${text}\n---`);
-  return { ok: false, provider: "console", error: "Email delivery is not configured (RESEND_API_KEY is missing)" };
+  // Klaviyo is the only supported delivery provider. Event emails go through
+  // sendEventEmail below; this function remains for non-event callers and for
+  // rendering compatibility, but never sends through a legacy provider.
+  void sender;
+  void subject;
+  void html;
+  void text;
+  console.warn(`[Email] Not sent: use a Klaviyo event flow for ${to}.`);
+  return { ok: false, provider: "klaviyo", error: "Email delivery requires a Klaviyo event flow" };
 }
 
 export async function sendEventEmail(
@@ -140,17 +103,9 @@ export async function sendEventEmail(
   to: string,
   vars: EmailVars,
 ): Promise<{ ok: boolean; error?: string }> {
-  const templates = await listEmailTemplates(shop);
-  const tpl = templates.find((t: any) => t.event === event && t.language === language)
-    || templates.find((t: any) => t.event === event)
-    || null;
-  if (!tpl) {
-    console.warn(`[Email] No "${event}" email template for ${shop}; nothing sent.`);
-    return { ok: false, error: `No "${event}" email template` };
+  if (!isKlaviyoConfigured()) {
+    return { ok: false, error: "Klaviyo is not configured (set KLAVIYO_PRIVATE_API_KEY)" };
   }
-  // Every template can use {{returnsUrl}} (the storefront return page) and {{storeName}}.
-  const { settings, html, text, vars: allVars } = await buildShopEmail(shop, tpl.body, vars);
-  const subject = renderTemplate(tpl.subject, allVars);
-  const result = await sendEmail(emailRecipientFor(shop, to), subject, tpl.body, settings.emailFrom || undefined, { html, text });
+  const result = await sendKlaviyoEvent(shop, event, emailRecipientFor(shop, to), vars);
   return { ok: result.ok, error: result.error };
 }

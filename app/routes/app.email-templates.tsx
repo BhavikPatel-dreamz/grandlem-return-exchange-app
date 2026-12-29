@@ -1,12 +1,14 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
 import { useRef, useState, useEffect } from "react";
 import type { ActionFunctionArgs, HeadersFunction, LoaderFunctionArgs } from "react-router";
-import { Form, useActionData, useFetcher, useLoaderData, useNavigation, useSearchParams } from "react-router";
+import { Form, useActionData, useFetcher, useLoaderData, useLocation, useNavigation, useSearchParams } from "react-router";
 import { authenticate } from "../shopify.server";
 import { boundary } from "@shopify/shopify-app-react-router/server";
 import { storefrontReturnsUrl } from "../services/storefront-links.server";
-import { listEmailTemplates, upsertEmailTemplate, deleteEmailTemplate } from "../services/email-templates.server";
-import { sendEmail, buildShopEmail } from "../services/email.server";
+import { getEmailTemplate, listEmailTemplates, upsertEmailTemplate, deleteEmailTemplate } from "../services/email-templates.server";
+import { assignKlaviyoTemplateToFlow, importKlaviyoTemplate, isKlaviyoConfigured, listKlaviyoTemplates, refreshKlaviyoTemplates, sendKlaviyoEvent, syncKlaviyoTemplate } from "../services/klaviyo.server";
+import { defaultKlaviyoTemplateId } from "../services/klaviyo-template-ids";
+import { emailRecipientFor } from "../services/test-mode.server";
 import {
   getOrCreateSettings,
   updateSettings,
@@ -31,8 +33,12 @@ import { EmailPreview } from "../components/admin/EmailPreview";
 
 export const loader = async ({ request }: LoaderFunctionArgs) => {
   const { session } = await authenticate.admin(request);
-  const templates = await listEmailTemplates(session.shop);
-  const settings = await getOrCreateSettings(session.shop);
+  const loadKlaviyoTemplates = new URL(request.url).searchParams.get("loadKlaviyoTemplates") === "1";
+  const [templates, klaviyo, settings] = await Promise.all([
+    listEmailTemplates(session.shop),
+    loadKlaviyoTemplates ? refreshKlaviyoTemplates(session.shop) : listKlaviyoTemplates(session.shop),
+    getOrCreateSettings(session.shop),
+  ]);
   const customization = getReturnFormCustomization(settings);
   const DEFAULT_RETURN_FORM_CUSTOMIZATION = {
     primaryColor: "#181818",
@@ -47,6 +53,9 @@ export const loader = async ({ request }: LoaderFunctionArgs) => {
   return {
     shop: session.shop,
     templates,
+    klaviyoTemplates: klaviyo.templates,
+    klaviyoError: klaviyo.error || "",
+    klaviyoLoaded: loadKlaviyoTemplates,
     emailFrom: settings.emailFrom || "",
     returnsUrl: storefrontReturnsUrl(session.shop),
     customization,
@@ -62,12 +71,6 @@ export const action = async ({ request }: ActionFunctionArgs) => {
   const formData = await request.formData();
   const intent = String(formData.get("_action") || "");
   try {
-    if (intent === "save_sender_email") {
-      const emailFrom = String(formData.get("emailFrom") || "").trim();
-      if (!emailFrom) return { ok: false, message: "Enter a company sender email address" };
-      await updateSettings(shop, { emailFrom });
-      return { ok: true, message: "Company sender email saved" };
-    }
     if (intent === "save_form_customization") {
       const primaryColor = String(formData.get("primaryColor") || "#181818").trim();
       const primaryTextColor = String(formData.get("primaryTextColor") || "#121212").trim();
@@ -114,18 +117,95 @@ export const action = async ({ request }: ActionFunctionArgs) => {
       return { ok: true, message: "Return policy saved" };
     }
     if (intent === "save_template") {
-      await upsertEmailTemplate(shop, {
+      const existing = await getEmailTemplate(shop, String(formData.get("id") || ""));
+      const template = await upsertEmailTemplate(shop, {
         id: String(formData.get("id") || "") || undefined,
         event: String(formData.get("event")),
         language: String(formData.get("language")),
         subject: String(formData.get("subject")),
         body: String(formData.get("body")),
       });
-      return { ok: true, intent, message: "Template saved" };
+      const sync = await syncKlaviyoTemplate(template.event, template.subject, template.body, existing?.body);
+      return {
+        ok: sync.ok,
+        intent,
+        template: {
+          id: template.id,
+          event: template.event,
+          language: template.language,
+          subject: template.subject,
+          body: template.body,
+        },
+        message: sync.synced
+          ? "Template saved and synced to Klaviyo"
+          : sync.ok
+            ? "Template saved"
+            : `Template saved locally, but Klaviyo was not updated: ${sync.error || "unknown error"}`,
+      };
     }
     if (intent === "delete_template") {
       await deleteEmailTemplate(shop, String(formData.get("id")));
       return { ok: true, message: "Template deleted" };
+    }
+    if (intent === "import_klaviyo_template") {
+      const id = String(formData.get("id") || "");
+      const event = String(formData.get("event") || "");
+      const existing = await getEmailTemplate(shop, id);
+      if (!existing || existing.event !== event) return { ok: false, intent, message: "Template not found" };
+      const imported = await importKlaviyoTemplate(event);
+      if (!imported.ok || !imported.html) {
+        return { ok: false, intent, message: imported.error || "Could not import the Klaviyo template" };
+      }
+      await upsertEmailTemplate(shop, {
+        id,
+        event: existing.event,
+        language: existing.language,
+        subject: existing.subject,
+        body: imported.html,
+      });
+      return {
+        ok: true,
+        intent,
+        message: imported.editorType === "SYSTEM_DRAGGABLE"
+          ? "Klaviyo design imported. Native drag-and-drop templates must be edited in Klaviyo to change layout."
+          : "Klaviyo template imported",
+      };
+    }
+    if (intent === "select_klaviyo_template") {
+      const id = String(formData.get("id") || "");
+      const event = String(formData.get("event") || "");
+      const klaviyoTemplateId = String(formData.get("klaviyoTemplateId") || "");
+      const existing = await getEmailTemplate(shop, id);
+      if (!existing || existing.event !== event) return { ok: false, intent, message: "Template not found" };
+      if (!klaviyoTemplateId) return { ok: false, intent, message: "Select a Klaviyo template" };
+      const imported = await importKlaviyoTemplate(event, klaviyoTemplateId);
+      if (!imported.ok || !imported.html) {
+        return { ok: false, intent, message: imported.error || "Could not load the Klaviyo template" };
+      }
+      const template = await upsertEmailTemplate(shop, {
+        id,
+        event: existing.event,
+        language: existing.language,
+        subject: imported.name || existing.subject,
+        body: imported.html,
+        klaviyoTemplateId,
+      });
+      const flowSync = await assignKlaviyoTemplateToFlow(event, klaviyoTemplateId);
+      return {
+        ok: flowSync.ok,
+        intent,
+        template: {
+          id: template.id,
+          event: template.event,
+          language: template.language,
+          subject: template.subject,
+          body: template.body,
+          klaviyoTemplateId: template.klaviyoTemplateId,
+        },
+        message: flowSync.ok
+          ? "Klaviyo template selected and flow updated"
+          : `Klaviyo template selected and flow update requested: ${flowSync.error || "unknown error"}`,
+      };
     }
     if (intent === "test_send") {
       const to = String(formData.get("testEmail") || "");
@@ -144,15 +224,17 @@ export const action = async ({ request }: ActionFunctionArgs) => {
           body: templateBody,
         });
       }
-      // Use test variables so email has content during testing
-      const { settings, html, text, vars } = await buildShopEmail(shop, templateBody, SAMPLE_EMAIL_VARS);
-      const subject = renderTemplate(templateSubject, vars);
-      const result = await sendEmail(to, subject, templateBody, settings.emailFrom || undefined, { html, text });
+      // Send a Klaviyo event so the configured flow/template handles delivery.
+      // The app editor still saves the local template for preview and fallback data,
+      // while Klaviyo remains the only production email provider.
+      const result = isKlaviyoConfigured()
+        ? await sendKlaviyoEvent(shop, templateEvent, emailRecipientFor(shop, to), SAMPLE_EMAIL_VARS)
+        : { ok: false, error: "Klaviyo is not configured (set KLAVIYO_PRIVATE_API_KEY)" };
       return {
         ok: result.ok,
         message: result.ok
-          ? `Template saved and test email sent to ${to}`
-          : `Template saved, but the test email was not sent: ${result.error || "unknown error"}`,
+          ? `Template saved and Klaviyo test event sent to ${to}`
+          : `Template saved, but the Klaviyo test event was not sent: ${result.error || "unknown error"}`,
       };
     }
     return { ok: false, message: "Unknown action" };
@@ -162,7 +244,7 @@ export const action = async ({ request }: ActionFunctionArgs) => {
 };
 
 const EVENT_OPTIONS = [
-  "received", "approved", "exchange_approved", "rejected", "payment_required", "refund_issued",
+  "received", "approved", "approved_with_invoice", "approved_without_invoice", "exchange_approved", "rejected", "payment_required", "refund_issued",
   "item_received", "replacement_sent", "store_credit_issued", "withdrawal",
 ];
 
@@ -175,6 +257,13 @@ function bodyToEditorHtml(body?: string): string {
     .replace(/</g, "&lt;")
     .replace(/>/g, "&gt;")
     .replace(/\r?\n/g, "<br>");
+}
+
+function syncEmailEditorBeforeSubmit(event: React.FormEvent<HTMLFormElement>) {
+  const form = event.currentTarget;
+  const editor = form.querySelector<HTMLElement>('[contenteditable="true"]');
+  const bodyInput = form.querySelector<HTMLInputElement>('input[name="body"]');
+  if (editor && bodyInput) bodyInput.value = editor.innerHTML;
 }
 
 function RichTextEditor({ name, initial: rawInitial, onChange }: { name: string; initial?: string; onChange?: (html: string) => void }) {
@@ -424,6 +513,7 @@ const USEFUL_KEYWORDS = [
   { tag: "{support_email}", desc: "Support contact email" },
   { tag: "{returns_url}", desc: "Direct link to customer returns portal" },
   { tag: "{label_link}", desc: "Link to download return shipping slip/label" },
+  { tag: "{invoice_link}", desc: "Link to download the return commercial invoice" },
   { tag: "{tracking_link}", desc: "Carrier tracking URL" },
   { tag: "{items}", desc: "List of items in the return request" },
   { tag: "{reason}", desc: "Return reason specified by customer" },
@@ -536,7 +626,7 @@ function getEventDisplayInfo(event: string) {
   }
 }
 
-function extractTextPreview(htmlOrText: string): string {
+function extractTextPreview(htmlOrText: string, maxLength = 220): string {
   if (!htmlOrText) return "No email content added yet.";
   let clean = htmlOrText.replace(/<style[^>]*>[\s\S]*?<\/style>/gi, "");
   clean = clean.replace(/<script[^>]*>[\s\S]*?<\/script>/gi, "");
@@ -550,8 +640,8 @@ function extractTextPreview(htmlOrText: string): string {
   clean = clean.replace(/&quot;/gi, '"');
   clean = clean.replace(/&#39;/gi, "'");
   clean = clean.replace(/\s+/g, " ").trim();
-  if (clean.length > 220) {
-    return clean.slice(0, 220) + "...";
+  if (clean.length > maxLength) {
+    return clean.slice(0, maxLength) + "...";
   }
   return clean || "No email content added yet.";
 }
@@ -570,6 +660,8 @@ function generateSampleEmailHtml(body: string, data: any): string {
     returns_url: data.returnsUrl || "https://grandlemar.com/returns",
     label_link: "https://grandlemar.com/return-label.pdf",
     labelLink: "https://grandlemar.com/return-label.pdf",
+    invoice_link: "https://grandlemar.com/return-commercial-invoice.html",
+    invoiceLink: "https://grandlemar.com/return-commercial-invoice.html",
     tracking_link: "https://grandlemar.com/tracking/123456",
     trackingLink: "https://grandlemar.com/tracking/123456",
     refundAmount: "€190.00",
@@ -608,10 +700,86 @@ function generateSampleEmailHtml(body: string, data: any): string {
   });
 }
 
+function KlaviyoTemplatePicker({
+  templates,
+  defaultValue,
+  eventLabel,
+  loading = false,
+}: {
+  templates: Array<{ id: string; name: string }>;
+  defaultValue: string;
+  eventLabel: string;
+  loading?: boolean;
+}) {
+  const [open, setOpen] = useState(false);
+  const [search, setSearch] = useState("");
+  const [selected, setSelected] = useState(defaultValue);
+  const selectedTemplate = templates.find((template) => template.id === selected);
+  const filtered = templates.filter((template) => {
+    const query = search.trim().toLowerCase();
+    return !query || template.name.toLowerCase().includes(query) || template.id.toLowerCase().includes(query);
+  });
+
+  return (
+    <div style={{ position: "relative", minWidth: 300 }}>
+      <input type="hidden" name="klaviyoTemplateId" value={selected} />
+      <button
+        type="button"
+        onClick={() => setOpen((value) => !value)}
+        aria-haspopup="listbox"
+        aria-expanded={open}
+        aria-label={`Choose Klaviyo template for ${eventLabel}`}
+        className="returbo-detail-input"
+        style={{ width: "100%", height: 36, background: "#ffffff", textAlign: "left", cursor: "pointer" }}
+      >
+        {selectedTemplate?.name || (loading ? "Loading Klaviyo templates..." : "Select Klaviyo template")}
+        <span style={{ float: "right" }}>▾</span>
+      </button>
+      {open && (
+        <div style={{ position: "absolute", zIndex: 10, top: 40, left: 0, right: 0, padding: 8, background: "#ffffff", border: "1px solid #d1d5db", borderRadius: 6, boxShadow: "0 8px 20px rgba(0,0,0,.12)" }}>
+          <input
+            type="search"
+            value={search}
+            onChange={(event) => setSearch(event.currentTarget.value)}
+            placeholder="Search templates"
+            aria-label="Search Klaviyo templates"
+            autoFocus
+            className="returbo-detail-input"
+            style={{ width: "100%", height: 34, marginBottom: 6 }}
+          />
+          <div role="listbox" style={{ maxHeight: 220, overflowY: "auto" }}>
+            {filtered.length === 0 ? (
+              <div style={{ padding: 10, color: "#6b7280", fontSize: 13 }}>No templates found</div>
+            ) : filtered.map((template) => (
+              <button
+                key={template.id}
+                type="button"
+                role="option"
+                aria-selected={template.id === selected}
+                onClick={() => {
+                  setSelected(template.id);
+                  setOpen(false);
+                  setSearch("");
+                }}
+                style={{ display: "block", width: "100%", padding: "8px 10px", border: 0, background: template.id === selected ? "#f3f4f6" : "#ffffff", textAlign: "left", cursor: "pointer", fontSize: 13 }}
+              >
+                {template.name}
+              </button>
+            ))}
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
+
 export default function EmailTemplatesPage() {
   const data = useLoaderData<typeof loader>();
   const actionData = useActionData<typeof action>();
   const navigation = useNavigation();
+  const location = useLocation();
+  const klaviyoFetcher = useFetcher<typeof loader>();
+  const templateSelectionFetcher = useFetcher<typeof action>();
   const templateActionRef = useRef<HTMLInputElement>(null);
   const logoFileInputRef = useRef<HTMLInputElement>(null);
   const primaryColorInputRef = useRef<HTMLInputElement>(null);
@@ -631,20 +799,40 @@ export default function EmailTemplatesPage() {
   const [editingId, setEditingId] = useState<string | null>(null);
   const [selectedLanguage, setSelectedLanguage] = useState("en");
   const [showKeywordsModal, setShowKeywordsModal] = useState(false);
+  const [expandedContentId, setExpandedContentId] = useState<string | null>(null);
   const [copiedTag, setCopiedTag] = useState<string | null>(null);
   const [isCreatingTemplate, setIsCreatingTemplate] = useState(false);
+  const [savedTemplateOverrides, setSavedTemplateOverrides] = useState<Record<string, any>>({});
   const isSavingNewTemplate = navigation.state === "submitting"
     && navigation.formData?.get("_action") === "save_template"
     && !navigation.formData?.get("id");
   const [previewModalTemplate, setPreviewModalTemplate] = useState<{ id?: string; subject: string; body: string; event?: string } | null>(null);
 
   useEffect(() => {
-    if (actionData?.message === "Template saved") {
+    if (data.klaviyoLoaded) return;
+    const params = new URLSearchParams(location.search);
+    params.set("loadKlaviyoTemplates", "1");
+    klaviyoFetcher.load(`${location.pathname}?${params.toString()}`);
+  }, [data.klaviyoLoaded, location.pathname, location.search]);
+
+  useEffect(() => {
+    const result = templateSelectionFetcher.data || actionData;
+    if ((result?.intent === "save_template" && result.ok) || result?.intent === "import_klaviyo_template" || result?.intent === "select_klaviyo_template") {
+      if ((result.intent === "save_template" || result.intent === "select_klaviyo_template") && result.template?.id) {
+        setSavedTemplateOverrides((current) => ({
+          ...current,
+          [result.template.id]: result.template,
+        }));
+      }
       setEditingId(null);
       setIsCreatingTemplate(false);
     }
-  }, [actionData]);
-  const editingTemplate = data.templates.find((t: any) => t.id === editingId) ?? null;
+  }, [actionData, templateSelectionFetcher.data]);
+  const templates = data.templates.map((template: any) => savedTemplateOverrides[template.id] || template);
+  const klaviyoTemplates = klaviyoFetcher.data?.klaviyoTemplates || data.klaviyoTemplates;
+  const klaviyoError = klaviyoFetcher.data?.klaviyoError || data.klaviyoError;
+  const klaviyoLoading = klaviyoFetcher.state !== "idle" || (!data.klaviyoLoaded && !klaviyoFetcher.data);
+  const editingTemplate = templates.find((t: any) => t.id === editingId) ?? null;
 
   // Live preview of the template being created/edited, inside the shared header and footer.
   const [draftSubject, setDraftSubject] = useState("");
@@ -798,7 +986,7 @@ export default function EmailTemplatesPage() {
     return () => window.clearTimeout(timeout);
   }, [paletteFetcher.data, paletteFetcher.state]);
 
-  const filteredTemplates = data.templates.filter((t: any) => {
+  const filteredTemplates = templates.filter((t: any) => {
     if (selectedLanguage && t.language !== selectedLanguage) return false;
     return true;
   });
@@ -1618,48 +1806,8 @@ export default function EmailTemplatesPage() {
                   <span>Useful keywords</span>
                 </button>
 
-                <button
-                  type="button"
-                  className="returbo-add-template-btn"
-                  onClick={() => setIsCreatingTemplate(true)}
-                >
-                  <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
-                    <line x1="12" y1="5" x2="12" y2="19" />
-                    <line x1="5" y1="12" x2="19" y2="12" />
-                  </svg>
-                  <span>Add template</span>
-                </button>
               </div>
             </div>
-
-            {/* Sender email configuration bar */}
-            <Form method="post" className="returbo-email-sender-bar">
-              <input type="hidden" name="_action" value="save_sender_email" />
-              <label htmlFor="company-sender-email" className="returbo-email-sender-label">
-                Company sender email <span style={{ color: "#ef4444" }}>*</span>
-              </label>
-              <input
-                id="company-sender-email"
-                type="email"
-                name="emailFrom"
-                autoComplete="email"
-                required
-                defaultValue={data.emailFrom}
-                placeholder="e.g. support@yourbrand.com"
-                className="returbo-email-sender-input"
-              />
-              <button type="submit" className="returbo-email-sender-save-btn">
-                Save sender email
-              </button>
-              {actionData?.message === "Company sender email saved" && (
-                <span role="status" style={{ display: "inline-flex", alignItems: "center", gap: 5, color: "#15803d", fontSize: 12.5, fontWeight: 600 }}>
-                  <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
-                    <polyline points="20 6 9 17 4 12" />
-                  </svg>
-                  Saved
-                </span>
-              )}
-            </Form>
 
             {/* Flow Tab */}
             <div className="returbo-email-flow-tabs">
@@ -1759,7 +1907,7 @@ export default function EmailTemplatesPage() {
             )}
 
             {/* Template Items */}
-            {data.templates.length === 0 ? (
+            {templates.length === 0 ? (
               <p className="returbo-empty-state">No notification emails yet. Add a template to start communicating with customers.</p>
             ) : filteredTemplates.length === 0 ? (
               <div style={{ padding: "32px 20px", textAlign: "center", border: "1px dashed #d1d5db", borderRadius: 8, background: "#fafafa" }}>
@@ -1779,6 +1927,10 @@ export default function EmailTemplatesPage() {
                 {filteredTemplates.map((t: any) => {
                   const info = getEventDisplayInfo(t.event);
                   const isEditingThis = editingId === t.id;
+                  const selectedKlaviyoTemplate = klaviyoTemplates.find((template: any) =>
+                    template.id === (t.klaviyoTemplateId || defaultKlaviyoTemplateId(t.event)),
+                  );
+                  const emailTitle = selectedKlaviyoTemplate?.name || t.subject;
 
                   return (
                     <div key={t.id} className="returbo-email-template-item">
@@ -1793,9 +1945,9 @@ export default function EmailTemplatesPage() {
 
                       {/* The Card */}
                       <div className="returbo-email-card">
-                        {isEditingThis ? (
+                        {false && isEditingThis ? (
                           /* INLINE EDIT MODE matching media_1795578374533_2f3f9d20.png */
-                          <Form method="post">
+                          <Form method="post" onSubmit={syncEmailEditorBeforeSubmit}>
                             <input ref={templateActionRef} type="hidden" name="_action" defaultValue="save_template" />
                             <input type="hidden" name="id" value={t.id} />
                             <input type="hidden" name="event" value={t.event} />
@@ -1922,12 +2074,12 @@ export default function EmailTemplatesPage() {
                         ) : (
                           /* PREVIEW MODE matching media_1795578354940_b1607809.jpg & media_1795578360118_22a587f5.png */
                           <>
-                            {/* Top right Actions: Preview & Edit */}
+                            {/* Preview and Klaviyo template selection */}
                             <div className="returbo-email-card-actions">
                               <button
                                 type="button"
                                 className="returbo-email-preview-btn"
-                                onClick={() => setPreviewModalTemplate(t)}
+                                onClick={() => setPreviewModalTemplate({ ...t, subject: emailTitle })}
                                 title="Preview email"
                               >
                                 <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
@@ -1937,27 +2089,49 @@ export default function EmailTemplatesPage() {
                                 <span>Preview</span>
                               </button>
 
-                              <button
-                                type="button"
-                                className="returbo-email-edit-btn"
-                                onClick={() => setEditingId(t.id)}
-                                title="Edit template"
-                              >
-                                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
-                                  <path d="M12 20h9" />
-                                  <path d="M16.5 3.5a2.121 2.121 0 0 1 3 3L7 19l-4 1 1-4L16.5 3.5z" />
-                                </svg>
-                                <span>Edit</span>
-                              </button>
+                              <templateSelectionFetcher.Form method="post" style={{ display: "flex", gap: 8, alignItems: "center" }}>
+                                <input type="hidden" name="_action" value="select_klaviyo_template" />
+                                <input type="hidden" name="id" value={t.id} />
+                                <input type="hidden" name="event" value={t.event} />
+                                <KlaviyoTemplatePicker
+                                  templates={klaviyoTemplates}
+                                  defaultValue={t.klaviyoTemplateId || defaultKlaviyoTemplateId(t.event) || ""}
+                                  eventLabel={info.title}
+                                  loading={klaviyoLoading}
+                                />
+                                <button type="submit" className="returbo-email-save-btn" style={{ height: 36, padding: "0 14px" }} disabled={templateSelectionFetcher.state !== "idle"}>
+                                  {templateSelectionFetcher.state === "submitting" ? "Saving..." : "Save"}
+                                </button>
+                              </templateSelectionFetcher.Form>
                             </div>
 
                             <div className="returbo-email-field-label">Email title</div>
-                            <div className="returbo-email-field-title">{t.subject}</div>
+                            <div className="returbo-email-field-title">{emailTitle}</div>
 
                             <div className="returbo-email-field-label">Content</div>
-                            <div className="returbo-email-field-content">
-                              {extractTextPreview(t.body)}
+                            <div className={`returbo-email-field-content${expandedContentId === t.id ? " is-expanded" : ""}`}>
+                              {extractTextPreview(t.body, expandedContentId === t.id ? Number.MAX_SAFE_INTEGER : 220)}
                             </div>
+                            <button
+                              type="button"
+                              className="returbo-email-content-toggle"
+                              style={{
+                                marginTop: 8,
+                                padding: 0,
+                                border: 0,
+                                background: "transparent",
+                                color: "#2563eb",
+                                fontSize: 12.5,
+                                fontFamily: "inherit",
+                                cursor: "pointer",
+                              }}
+                              onClick={() => setExpandedContentId(expandedContentId === t.id ? null : t.id)}
+                            >
+                              {expandedContentId === t.id ? "Show less" : "Show full content"}
+                            </button>
+                            {klaviyoError && (
+                              <p style={{ margin: "12px 0 0", color: "#b42318", fontSize: 13 }}>{klaviyoError}</p>
+                            )}
                           </>
                         )}
                       </div>
@@ -2070,14 +2244,14 @@ export default function EmailTemplatesPage() {
         </div>
       )}
 
-      {mode === "create" && (
+      {false && mode === "create" && (
         <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(340px, 1fr))", gap: 20, alignItems: "start" }}>
         <div className="returbo-card" style={{ minWidth: 0 }}>
           <div className="returbo-card-header">
             <h2 className="returbo-card-title">New Email Template</h2>
             <p className="returbo-card-subtitle">Create a localized email template for a return lifecycle event.</p>
           </div>
-          <Form method="post">
+          <Form method="post" onSubmit={syncEmailEditorBeforeSubmit}>
             <input type="hidden" name="_action" value="save_template" />
             <div style={{ display: "flex", flexDirection: "column", gap: 16 }}>
               <div>
@@ -2151,7 +2325,7 @@ export default function EmailTemplatesPage() {
         </div>
       )}
 
-      {mode === "edit" && editingTemplate && (
+      {false && mode === "edit" && editingTemplate && (
         <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(340px, 1fr))", gap: 20, alignItems: "start" }}>
         <div className="returbo-card" style={{ minWidth: 0 }}>
           <div className="returbo-card-header">

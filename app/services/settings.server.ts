@@ -31,14 +31,16 @@ export type SettingsInput = {
   labelTimingPerMarket?: Record<string, "immediate" | "after_approval">;
   defaultReturnMethodPerMarket?: Record<string, { carrierId?: string; service?: string; parcel?: { weight: number; length: number; width: number; height: number } }>;
   warehouseAddressesPerMarket?: Record<string, Record<string, string>>;
+  commercialInvoiceCountries?: string[];
+  commercialInvoiceExcludedCountries?: string[];
 };
 
 export async function getOrCreateSettings(shop: string) {
-  let settings = await prisma.settings.findUnique({ where: { shop } });
-  if (!settings) {
-    settings = await prisma.settings.create({ data: { shop } });
-  }
-  return settings;
+  return prisma.settings.upsert({
+    where: { shop },
+    update: {},
+    create: { shop },
+  });
 }
 
 export async function updateSettings(shop: string, input: SettingsInput) {
@@ -73,12 +75,45 @@ export async function updateSettings(shop: string, input: SettingsInput) {
     data.defaultReturnMethodPerMarket = JSON.stringify(input.defaultReturnMethodPerMarket);
   if (input.warehouseAddressesPerMarket !== undefined)
     data.warehouseAddressesPerMarket = JSON.stringify(input.warehouseAddressesPerMarket);
+  if (input.commercialInvoiceCountries !== undefined)
+    data.commercialInvoiceCountries = JSON.stringify(input.commercialInvoiceCountries);
+  if (input.commercialInvoiceExcludedCountries !== undefined)
+    data.commercialInvoiceExcludedCountries = JSON.stringify(input.commercialInvoiceExcludedCountries);
 
   return prisma.settings.upsert({
     where: { shop },
     create: { shop, ...data },
     update: data,
   });
+}
+
+export type CommercialInvoiceConfig = {
+  countries: string[];
+  excludedCountries: string[];
+};
+
+export function getCommercialInvoiceConfig(settings?: {
+  commercialInvoiceCountries?: string | null;
+  commercialInvoiceExcludedCountries?: string | null;
+} | null): CommercialInvoiceConfig {
+  const normalize = (value: string | null | undefined) =>
+    [...new Set(parseJson<unknown[]>(value, [])
+      .filter((code): code is string => typeof code === "string")
+      .map((code) => code.trim().toUpperCase())
+      .filter((code) => /^[A-Z]{2}$/.test(code)))];
+  return {
+    countries: normalize(settings?.commercialInvoiceCountries),
+    excludedCountries: normalize(settings?.commercialInvoiceExcludedCountries),
+  };
+}
+
+export function shouldIncludeCommercialInvoice(
+  countryCode: string | null | undefined,
+  settings?: { commercialInvoiceCountries?: string | null; commercialInvoiceExcludedCountries?: string | null } | null,
+): boolean {
+  const country = String(countryCode || "").trim().toUpperCase();
+  const config = getCommercialInvoiceConfig(settings);
+  return Boolean(country && config.countries.includes(country) && !config.excludedCountries.includes(country));
 }
 
 export function parseJson<T>(value: string | null | undefined, fallback: T): T {
