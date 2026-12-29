@@ -33,6 +33,15 @@ export type PortalLineItem = {
   variantImage?: { url: string; altText: string | null } | null;
 };
 
+export type PortalReplacementOption = {
+  id: string;
+  productId: string;
+  title: string;
+  productTitle: string;
+  price: number;
+  imageUrl?: string | null;
+};
+
 export type PortalOrderResult = {
   ok: true;
   shop: string;
@@ -55,6 +64,7 @@ export type PortalOrderResult = {
   deadline: string;
   requestType: "return" | "exchange" | "complaint";
   reasons: { id: string; labelEn: string; parentLabel?: string; appliesTo: string }[];
+  replacementOptions: PortalReplacementOption[];
 };
 
 export type PortalError = { ok: false; code: PortalErrorCode; message: string };
@@ -198,6 +208,63 @@ const ORDER_QUERY = `#graphql
   }
 `;
 
+const EXCHANGE_OPTIONS_QUERY = `#graphql
+  query exchangeReplacementOptions($after: String) {
+    products(first: 250, after: $after, query: "status:active") {
+      pageInfo { hasNextPage endCursor }
+      nodes {
+        title
+        id
+        variants(first: 250) {
+          nodes {
+            id
+            title
+            price
+            availableForSale
+            image { url }
+          }
+        }
+      }
+    }
+  }
+`;
+
+async function loadReplacementOptions(shop: string): Promise<PortalReplacementOption[]> {
+  try {
+    const { admin } = await unauthenticated.admin(shop);
+    const options: PortalReplacementOption[] = [];
+    let after: string | null = null;
+    let hasNextPage = true;
+    while (hasNextPage) {
+      const response = await admin.graphql(EXCHANGE_OPTIONS_QUERY, { variables: { after } });
+      const json = await response.json();
+      const products = json?.data?.products;
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      for (const product of (products?.nodes ?? []) as any[]) {
+        // eslint-disable-next-line @typescript-eslint/no-explicit-any
+        for (const variant of (product.variants?.nodes ?? []) as any[]) {
+          if (variant.availableForSale === false) continue;
+          options.push({
+            id: variant.id,
+            productId: product.id,
+            title: variant.title,
+            productTitle: product.title,
+            price: Number(variant.price) || 0,
+            imageUrl: variant.image?.url ?? null,
+          });
+        }
+      }
+      hasNextPage = products?.pageInfo?.hasNextPage === true;
+      after = products?.pageInfo?.endCursor ?? null;
+      if (hasNextPage && !after) break;
+    }
+    return options;
+  } catch (error) {
+    console.error("[Return Portal] Could not load exchange replacement options", error);
+    return [];
+  }
+}
+
 export async function lookupAndValidateOrder(
   shop: string,
   orderNumberInput: string,
@@ -284,6 +351,7 @@ async function validateOrderNode(
   // ensure settings exist for shop (side effect ok)
   await getOrCreateSettings(shop);
   const reasons = await listReturnReasons(shop, true);
+  const replacementOptions = requestType === "exchange" ? await loadReplacementOptions(shop) : [];
 
   return {
     ok: true,
@@ -306,6 +374,7 @@ async function validateOrderNode(
     deadline: deadline.toISOString(),
     requestType,
     reasons,
+    replacementOptions,
   };
 }
 
@@ -536,6 +605,7 @@ export async function lookupAndValidateOrderBasic(
       parentLabel: r.parentLabel,
       appliesTo: r.appliesTo,
     })),
+    replacementOptions: await loadReplacementOptions(shop),
   };
 }
 
@@ -597,6 +667,7 @@ export async function lookupOrderForCustomerBasic(
       parentLabel: r.parentLabel,
       appliesTo: r.appliesTo,
     })),
+    replacementOptions: await loadReplacementOptions(shop),
   };
 }
 

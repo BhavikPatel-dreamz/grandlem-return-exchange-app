@@ -92,7 +92,12 @@ export async function calculateRefundPreview(shop: string, returnRequestId: stri
     ? Math.max(0, settings.storeCreditBonusPercent || 0)
     : 0;
   const storeCreditBonus = calculateStoreCreditBonus(subtotal, storeCreditBonusPercent);
-  const total = Math.max(0, Math.round((subtotal + shipping - returnFee + storeCreditBonus) * 100) / 100);
+  const exchangeDifference = rr.type === "exchange"
+    ? rr.items.reduce((sum, item) => sum + (Number(item.priceDifferenceStr) || 0), 0)
+    : 0;
+  const total = rr.type === "exchange"
+    ? Math.max(0, Math.round(-exchangeDifference * 100) / 100)
+    : Math.max(0, Math.round((subtotal + shipping - returnFee + storeCreditBonus) * 100) / 100);
 
   return {
     currency: order.currencyCode,

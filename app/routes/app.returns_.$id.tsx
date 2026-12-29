@@ -979,6 +979,11 @@ export default function ReturnDetailPage() {
                         <div style={{ fontWeight: 600, fontSize: 14, marginBottom: 6 }}>
                           {it.title} x{it.returnedQuantity || it.quantity}
                         </div>
+                        {it.replacementTitle && (
+                          <div style={{ fontSize: 13, color: "#475569", marginBottom: 8 }}>
+                            Selected replacement: {it.replacementTitle}
+                          </div>
+                        )}
                         <div style={{ display: "flex", gap: 10, alignItems: "center", flexWrap: "wrap" }}>
                           <input
                             type="text"

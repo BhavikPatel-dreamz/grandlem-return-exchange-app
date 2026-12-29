@@ -244,6 +244,7 @@ model ReturnItem {
   itemResolution    String?
   // exchange
   replacementVariantId String?
+  replacementTitle String?
   priceDifferenceStr String? // stored as string e.g. "12.50"
   createdAt      DateTime @default(now())
   updatedAt      DateTime @updatedAt
