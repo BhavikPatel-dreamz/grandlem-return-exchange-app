@@ -941,8 +941,8 @@ function detailsScreen(
   // 6. Carry the chosen resolution into the final submission.
   let resolutionHtml = "";
   const resolutionPrompt = result.requestType === "return" ? t.refundMethodLegend : t.resolutionLegend;
-  const chosenResolution = result.requestType === "exchange" && (values?.resolution === "refund" || values?.resolution === "store_credit")
-    ? values.resolution
+  const chosenResolution = result.requestType === "exchange"
+    ? ((values?.resolution === "refund" || values?.resolution === "store_credit") ? values.resolution : undefined)
     : values?.resolution
       ? pickResolution(model.choices, values.resolution)
       : model.choices.fixed;
@@ -957,9 +957,9 @@ function detailsScreen(
     if (complaintResolution) resolutionHtml = `<input type="hidden" name="resolution" value="${esc(complaintResolution)}">`;
   } else if ((result.requestType === "return" || result.requestType === "exchange") && chosenResolution) {
     resolutionHtml = `<input type="hidden" name="resolution" value="${esc(chosenResolution)}">`;
-  } else if (model.choices.fixed) {
+  } else if (result.requestType !== "exchange" && model.choices.fixed) {
     resolutionHtml = `<input type="hidden" name="resolution" value="${esc(model.choices.fixed)}">`;
-  } else if (model.choices.options.length > 1) {
+  } else if (result.requestType !== "exchange" && model.choices.options.length > 1) {
     resolutionHtml = `
       <div class="glr-summary-card" style="margin-top:20px;">
         <h2 class="glr-summary-card-title">${esc(resolutionPrompt)}</h2>
@@ -974,7 +974,7 @@ function detailsScreen(
         ${model.choices.refundDeflected ? `<p class="glr-muted" style="margin-top:8px;font-size:13px;">${esc(t.refundDeflected)}</p>` : ""}
       </div>
     `;
-  } else if (model.choices.options.length === 1) {
+  } else if (result.requestType !== "exchange" && model.choices.options.length === 1) {
     resolutionHtml = `<input type="hidden" name="resolution" value="${esc(values?.resolution || model.choices.options[0])}">`;
   }
 
