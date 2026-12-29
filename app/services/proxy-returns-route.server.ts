@@ -2448,6 +2448,26 @@ async function handleSelectRefundMethod(ctx: ProxyContext, formData: FormData) {
 
   const model = await loadDetailsModel(ctx, result);
   const values = await readDetailsValues(formData);
+  if (token.requestType === "exchange") {
+    for (const id of values.selected) {
+      const replacementId = values.replacementVariant[id];
+      if (result.replacementOptions.some((option) => option.id === replacementId)) continue;
+      const productTitle = values.replacementProductTitle[id];
+      if (!replacementId || !productTitle) continue;
+      const searchedOptions = await loadReplacementOptions(ctx.shop, productTitle);
+      const replacement = searchedOptions.find((option) => option.id === replacementId);
+      if (replacement) result.replacementOptions.push(replacement);
+      else if (Number.isFinite(Number(values.replacementPrice[id]))) {
+        result.replacementOptions.push({
+          id: replacementId,
+          productId: "",
+          title: "",
+          productTitle,
+          price: Number(values.replacementPrice[id]),
+        });
+      }
+    }
+  }
   const resolution = token.requestType === "exchange"
     ? (["refund", "store_credit"] as string[]).includes(values.resolution || "") ? values.resolution : null
     : pickResolution(model.choices, values.resolution ?? null);
