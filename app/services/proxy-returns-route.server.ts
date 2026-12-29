@@ -818,6 +818,20 @@ function detailsScreen(
       const reasonVal = values?.reason[li.id] || "";
       const reasonObj = model.reasons.find((r) => r.id === reasonVal);
       const reasonLabel = reasonObj ? reasonObj.label : "";
+      const replacement = result.requestType === "exchange" && values?.replacementVariant[li.id]
+        ? result.replacementOptions.find((option) => option.id === values.replacementVariant[li.id])
+        : undefined;
+      const replacementHtml = replacement
+        ? `<div class="glr-summary-item-meta" style="display:flex;align-items:center;gap:8px;">
+            ${replacement.imageUrl
+              ? `<img src="${esc(replacement.imageUrl)}" alt="${esc(replacement.title)}" style="width:32px;height:32px;object-fit:cover;border-radius:6px;">`
+              : `<span class="glr-product-img--placeholder" style="width:32px;height:32px;display:inline-flex;align-items:center;justify-content:center;border-radius:6px;">📦</span>`}
+            <span>Replacement: ${esc(replacement.productTitle)} — ${esc(replacement.title)}</span>
+            <strong style="margin-left:auto;">${esc(replacement.price.toFixed(2))}${orderCurrency ? ` ${esc(orderCurrency)}` : ""}</strong>
+          </div>`
+        : (result.requestType === "exchange" && values?.replacementVariant[li.id]
+          ? `<div class="glr-summary-item-meta">Replacement: Selected variant</div>`
+          : "");
 
       const priceFormatted = li.variantPrice
         ? li.variantPrice.includes(" ") || li.variantPrice.startsWith("$")
@@ -835,9 +849,7 @@ function detailsScreen(
             </div>
             ${reasonLabel ? `<div class="glr-summary-item-meta">${esc(reasonLabel)}</div>` : ""}
             <div class="glr-summary-item-qty">Qty: ${esc(qty)}</div>
-            ${result.requestType === "exchange" && values?.replacementVariant[li.id]
-              ? `<div class="glr-summary-item-meta">Replacement: ${esc(result.replacementOptions.find((option) => option.id === values.replacementVariant[li.id])?.productTitle || "Selected variant")}</div>`
-              : ""}
+            ${replacementHtml}
           </div>
           ${priceFormatted ? `<div class="glr-summary-item-price">${esc(priceFormatted)}</div>` : ""}
         </div>
@@ -1159,6 +1171,26 @@ async function verifiedScreen(
     const sharedComment = String(formData.get("comment") || "").trim();
     if (sharedComment) {
       for (const id of values.selected) values.comment[id] = sharedComment;
+    }
+  }
+  if (values && result.requestType === "exchange") {
+    for (const id of values.selected) {
+      const replacementId = values.replacementVariant[id];
+      if (result.replacementOptions.some((option) => option.id === replacementId)) continue;
+      const productTitle = values.replacementProductTitle[id];
+      if (!replacementId || !productTitle) continue;
+      const searchedOptions = await loadReplacementOptions(ctx.shop, productTitle);
+      const replacement = searchedOptions.find((option) => option.id === replacementId);
+      if (replacement) result.replacementOptions.push(replacement);
+      else if (Number.isFinite(Number(values.replacementPrice[id]))) {
+        result.replacementOptions.push({
+          id: replacementId,
+          productId: "",
+          title: "",
+          productTitle,
+          price: Number(values.replacementPrice[id]),
+        });
+      }
     }
   }
   if (values && (result.requestType === "return" || (result.requestType === "exchange" && exchangePriceDifference(result, values) < 0))) {
