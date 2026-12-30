@@ -78,8 +78,8 @@ export async function calculateRefundPreview(shop: string, returnRequestId: stri
   const paymentTransaction = order.transactions?.find((transaction: any) =>
     ["SALE", "CAPTURE"].includes(transaction.kind) && transaction.status === "SUCCESS",
   );
-  const previewCurrency = paymentTransaction?.amountSet?.shopMoney?.currencyCode
-    || order.totalPriceSet?.shopMoney?.currencyCode
+  const previewCurrency = order.totalPriceSet?.shopMoney?.currencyCode
+    || paymentTransaction?.amountSet?.shopMoney?.currencyCode
     || order.currencyCode || "";
   const getPreviewAmount = (moneyBag: any): number => {
     const shop = moneyBag?.shopMoney;
@@ -231,8 +231,8 @@ export async function issueRefund(
           ["SALE", "CAPTURE"].includes(transaction.kind) && transaction.status === "SUCCESS",
       );
       if (!parentTransaction) throw new Error("No successful payment transaction found for this order");
-      const transactionCurrency = parentTransaction.amountSet?.shopMoney?.currencyCode
-        || transactionJson?.data?.order?.totalPriceSet?.shopMoney?.currencyCode;
+      const transactionCurrency = transactionJson?.data?.order?.totalPriceSet?.shopMoney?.currencyCode
+        || parentTransaction.amountSet?.shopMoney?.currencyCode;
       const shopTotal = Number(transactionJson?.data?.order?.totalPriceSet?.shopMoney?.amount);
       const presentmentTotal = Number(transactionJson?.data?.order?.totalPriceSet?.presentmentMoney?.amount);
       refundAmount = transactionCurrency
