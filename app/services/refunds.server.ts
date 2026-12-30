@@ -100,7 +100,7 @@ export async function calculateRefundPreview(shop: string, returnRequestId: stri
     : Math.max(0, Math.round((subtotal + shipping - returnFee + storeCreditBonus) * 100) / 100);
 
   return {
-    currency: order.totalPriceSet?.shopMoney?.currencyCode || order.currencyCode,
+    currency: order.totalPriceSet?.shopMoney?.currencyCode || "",
     items,
     subtotal: Math.round(subtotal * 100) / 100,
     shipping: Math.round(shipping * 100) / 100,
@@ -160,6 +160,7 @@ export async function issueRefund(
               kind
               status
               gateway
+              amountSet { shopMoney { currencyCode } }
             }
           }
         }`,
@@ -171,6 +172,13 @@ export async function issueRefund(
           ["SALE", "CAPTURE"].includes(transaction.kind) && transaction.status === "SUCCESS",
       );
       if (!parentTransaction) throw new Error("No successful payment transaction found for this order");
+      const transactionCurrency = parentTransaction.amountSet?.shopMoney?.currencyCode;
+      if (transactionCurrency) {
+        await prisma.refundRecord.update({
+          where: { id: refundRecord.id },
+          data: { currency: transactionCurrency },
+        });
+      }
       paymentTransactions = [{
         orderId: rr.shopifyOrderId,
         parentId: parentTransaction.id,
