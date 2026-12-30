@@ -172,6 +172,7 @@ export async function issueRefund(
       );
       if (!parentTransaction) throw new Error("No successful payment transaction found for this order");
       paymentTransactions = [{
+        orderId: rr.shopifyOrderId,
         parentId: parentTransaction.id,
         kind: "REFUND",
         gateway: parentTransaction.gateway,
