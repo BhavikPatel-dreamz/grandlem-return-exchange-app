@@ -83,6 +83,7 @@ async function fetchOriginalUnitPrices(shop: string, orderId: string) {
         lineItems(first: 250) {
           nodes {
             id
+            quantity
             currentQuantity
             priceAfterAllDiscountsBeforeTaxesSet { shopMoney { amount } }
           }
@@ -95,12 +96,15 @@ async function fetchOriginalUnitPrices(shop: string, orderId: string) {
   const json = await response.json();
   const prices = new Map<string, number>();
   for (const line of json?.data?.order?.lineItems?.nodes || []) {
-    const quantity = Number(line.currentQuantity);
+    const quantity = Number(line.currentQuantity) || Number(line.quantity);
     const total = Number(
       line.priceAfterAllDiscountsBeforeTaxesSet?.shopMoney?.amount,
     );
-    if (line.id && quantity > 0 && Number.isFinite(total))
-      prices.set(line.id, total / quantity);
+    if (line.id && quantity > 0 && Number.isFinite(total)) {
+      const unitPrice = total / quantity;
+      prices.set(line.id, unitPrice);
+      prices.set(line.id.split("/").pop() || line.id, unitPrice);
+    }
   }
   return prices;
 }
