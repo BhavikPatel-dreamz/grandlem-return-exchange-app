@@ -98,7 +98,7 @@ describe("issueRefund", () => {
       { storeCreditRefund: { amount: { amount: "550.00", currencyCode: "USD" } } },
     ]);
   });
-    it("converts a presentment-currency return refund to the payment currency", async () => {
+    it("uses the shop-currency amount for a return refund", async () => {
       const request = {
         id: "return-request-1",
         shop: "example.myshopify.com",
@@ -180,9 +180,9 @@ describe("issueRefund", () => {
       expect(result).toMatchObject({ ok: true, amount: 60.08 });
       const [, options] = mocks.graphql.mock.calls[2] as [string, { variables: { input: Record<string, any> } }];
       expect(options.variables.input.currency).toBe("SEK");
-      expect(options.variables.input.transactions[0].amount).toBe("1000.88");
+      expect(options.variables.input.transactions[0].amount).toBe("60.08");
       expect(mocks.prisma.refundRecord.update).toHaveBeenCalledWith(expect.objectContaining({
-        data: { amount: 1000.88, currency: "SEK" },
+        data: { amount: 60.08, currency: "SEK" },
       }));
     });
 });
