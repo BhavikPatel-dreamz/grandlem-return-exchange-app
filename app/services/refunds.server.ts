@@ -179,7 +179,8 @@ export async function issueRefund(
           ["SALE", "CAPTURE"].includes(transaction.kind) && transaction.status === "SUCCESS",
       );
       if (!parentTransaction) throw new Error("No successful payment transaction found for this order");
-      const transactionCurrency = parentTransaction.amountSet?.shopMoney?.currencyCode;
+      const transactionCurrency = parentTransaction.amountSet?.shopMoney?.currencyCode
+        || transactionJson?.data?.order?.totalPriceSet?.shopMoney?.currencyCode;
       const orderCurrency = transactionJson?.data?.order?.currencyCode;
       const shopTotal = Number(transactionJson?.data?.order?.totalPriceSet?.shopMoney?.amount);
       const presentmentTotal = Number(transactionJson?.data?.order?.totalPriceSet?.presentmentMoney?.amount);
