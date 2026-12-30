@@ -38,14 +38,23 @@ export async function calculateRefundPreview(shop: string, returnRequestId: stri
     query OrderForRefund($id: ID!) {
       order(id: $id) {
         currencyCode
-        totalPriceSet { shopMoney { amount currencyCode } }
-        totalShippingPriceSet { shopMoney { amount } }
+        totalPriceSet {
+          shopMoney { amount currencyCode }
+          presentmentMoney { amount currencyCode }
+        }
+        totalShippingPriceSet {
+          shopMoney { amount currencyCode }
+          presentmentMoney { amount currencyCode }
+        }
         lineItems(first: 100) {
           edges {
             node {
               id
               quantity
-              discountedUnitPriceSet { shopMoney { amount } }
+              discountedUnitPriceSet {
+                shopMoney { amount currencyCode }
+                presentmentMoney { amount currencyCode }
+              }
               title
             }
           }
@@ -58,6 +67,20 @@ export async function calculateRefundPreview(shop: string, returnRequestId: stri
   const order = json?.data?.order;
   if (!order) return null;
 
+  const presentmentCurrency = order.totalPriceSet?.presentmentMoney?.currencyCode;
+  const previewCurrency = presentmentCurrency || order.currencyCode
+    || order.totalPriceSet?.shopMoney?.currencyCode || "";
+  const getPreviewAmount = (moneyBag: any): number => {
+    const presentment = moneyBag?.presentmentMoney;
+    const shop = moneyBag?.shopMoney;
+    return Number(
+      (presentment?.currencyCode === previewCurrency ? presentment.amount : undefined)
+      ?? (shop?.currencyCode === previewCurrency ? shop.amount : undefined)
+      ?? presentment?.amount
+      ?? shop?.amount
+      ?? 0,
+    );
+  };
   const orderLines = new Map<string, any>(order.lineItems.edges.map((e: any) => [e.node.id, e.node]));
   const items: RefundPreview["items"] = [];
   let subtotal = 0;
@@ -68,7 +91,7 @@ export async function calculateRefundPreview(shop: string, returnRequestId: stri
       ? it.inspection.approvedQuantity
       : (it.returnedQuantity || it.quantity);
     if (!approvedQty || approvedQty <= 0) continue;
-    const unitAmount = line ? Number(line.discountedUnitPriceSet?.shopMoney?.amount || 0) : 0;
+    const unitAmount = line ? getPreviewAmount(line.discountedUnitPriceSet) : 0;
     const lineAmount = Math.round(unitAmount * approvedQty * 100) / 100;
     items.push({
       returnItemId: it.id,
@@ -80,14 +103,14 @@ export async function calculateRefundPreview(shop: string, returnRequestId: stri
     subtotal += lineAmount;
   }
 
-  const shipping = settings.refundShippingCost ? Number(order.totalShippingPriceSet?.shopMoney?.amount || 0) : 0;
+  const shipping = settings.refundShippingCost ? getPreviewAmount(order.totalShippingPriceSet) : 0;
   // Only include shipping if all original items are being refunded is too strict; use setting as provided.
   const returnFeeFinal = rr.returnFeeAmount !== null && rr.returnFeeAmount !== undefined;
   const returnFee = rr.type !== "return"
     ? 0
     : returnFeeFinal
       ? Math.min(rr.returnFeeAmount!, subtotal + shipping)
-      : computeReturnFee(settings, Number(order.totalPriceSet?.shopMoney?.amount || 0), subtotal);
+      : computeReturnFee(settings, getPreviewAmount(order.totalPriceSet), subtotal);
   const storeCreditBonusPercent = rr.requestedResolution === "store_credit" && settings.storeCreditEnabled
     ? Math.max(0, settings.storeCreditBonusPercent || 0)
     : 0;
@@ -100,7 +123,7 @@ export async function calculateRefundPreview(shop: string, returnRequestId: stri
     : Math.max(0, Math.round((subtotal + shipping - returnFee + storeCreditBonus) * 100) / 100);
 
   return {
-    currency: order.currencyCode,
+    currency: previewCurrency,
     items,
     subtotal: Math.round(subtotal * 100) / 100,
     shipping: Math.round(shipping * 100) / 100,
@@ -181,13 +204,10 @@ export async function issueRefund(
       if (!parentTransaction) throw new Error("No successful payment transaction found for this order");
       const transactionCurrency = transactionJson?.data?.order?.totalPriceSet?.shopMoney?.currencyCode
         || parentTransaction.amountSet?.shopMoney?.currencyCode;
-      const orderCurrency = transactionJson?.data?.order?.currencyCode;
       const shopTotal = Number(transactionJson?.data?.order?.totalPriceSet?.shopMoney?.amount);
       const presentmentTotal = Number(transactionJson?.data?.order?.totalPriceSet?.presentmentMoney?.amount);
-      refundAmount = rr.type === "exchange"
-        && orderCurrency
-        && transactionCurrency
-        && orderCurrency !== transactionCurrency
+      refundAmount = transactionCurrency
+        && preview.currency !== transactionCurrency
         && Number.isFinite(shopTotal)
         && Number.isFinite(presentmentTotal)
         && presentmentTotal > 0
