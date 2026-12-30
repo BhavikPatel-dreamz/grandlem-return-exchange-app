@@ -117,6 +117,17 @@ export async function calculateRefundPreview(shop: string, returnRequestId: stri
   let exchangeDifference = rr.type === "exchange"
     ? rr.items.reduce((sum, item) => sum + (Number(item.priceDifferenceStr) || 0), 0)
     : 0;
+  const presentmentTotal = Number(order.totalPriceSet?.presentmentMoney?.amount);
+  const shopTotal = Number(order.totalPriceSet?.shopMoney?.amount);
+  const presentmentCurrency = order.totalPriceSet?.presentmentMoney?.currencyCode;
+  if (rr.type === "exchange"
+    && presentmentCurrency
+    && presentmentCurrency !== previewCurrency
+    && Number.isFinite(shopTotal)
+    && Number.isFinite(presentmentTotal)
+    && presentmentTotal > 0) {
+    exchangeDifference = Math.round(exchangeDifference * (shopTotal / presentmentTotal) * 100) / 100;
+  }
   const total = rr.type === "exchange"
     ? Math.max(0, Math.round(-exchangeDifference * 100) / 100)
     : Math.max(0, Math.round((subtotal + shipping - returnFee + storeCreditBonus) * 100) / 100);
