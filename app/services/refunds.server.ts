@@ -78,16 +78,17 @@ export async function calculateRefundPreview(shop: string, returnRequestId: stri
   const paymentTransaction = order.transactions?.find((transaction: any) =>
     ["SALE", "CAPTURE"].includes(transaction.kind) && transaction.status === "SUCCESS",
   );
-  const previewCurrency = order.totalPriceSet?.shopMoney?.currencyCode
+  const previewCurrency = order.totalPriceSet?.presentmentMoney?.currencyCode
+    || order.totalPriceSet?.shopMoney?.currencyCode
     || paymentTransaction?.amountSet?.shopMoney?.currencyCode
     || order.currencyCode || "";
   const getPreviewAmount = (moneyBag: any): number => {
     const shop = moneyBag?.shopMoney;
     const presentment = moneyBag?.presentmentMoney;
     return Number(
-      (shop?.currencyCode === previewCurrency ? shop.amount : undefined)
-      ?? (shop?.currencyCode ? undefined : shop?.amount)
-      ?? (presentment?.currencyCode === previewCurrency ? presentment.amount : undefined)
+      (presentment?.currencyCode === previewCurrency ? presentment.amount : undefined)
+      ?? (shop?.currencyCode === previewCurrency ? shop.amount : undefined)
+      ?? (presentment?.currencyCode ? undefined : shop?.amount)
       ?? presentment?.amount
       ?? 0,
     );
@@ -132,13 +133,14 @@ export async function calculateRefundPreview(shop: string, returnRequestId: stri
   const presentmentTotal = Number(order.totalPriceSet?.presentmentMoney?.amount);
   const shopTotal = Number(order.totalPriceSet?.shopMoney?.amount);
   const presentmentCurrency = order.totalPriceSet?.presentmentMoney?.currencyCode;
+  const shopCurrency = order.totalPriceSet?.shopMoney?.currencyCode;
   if (rr.type === "exchange"
-    && presentmentCurrency
-    && presentmentCurrency !== previewCurrency
+    && shopCurrency
+    && shopCurrency !== previewCurrency
     && Number.isFinite(shopTotal)
     && Number.isFinite(presentmentTotal)
-    && presentmentTotal > 0) {
-    exchangeDifference = Math.round(exchangeDifference * (shopTotal / presentmentTotal) * 100) / 100;
+    && shopTotal > 0) {
+    exchangeDifference = Math.round(exchangeDifference * (presentmentTotal / shopTotal) * 100) / 100;
   }
   const total = rr.type === "exchange"
     ? Math.max(0, Math.round(-exchangeDifference * 100) / 100)
@@ -238,7 +240,8 @@ export async function issueRefund(
           ["SALE", "CAPTURE"].includes(transaction.kind) && transaction.status === "SUCCESS",
       );
       if (!parentTransaction) throw new Error("No successful payment transaction found for this order");
-      const transactionCurrency = transactionJson?.data?.order?.totalPriceSet?.shopMoney?.currencyCode
+      const transactionCurrency = transactionJson?.data?.order?.totalPriceSet?.presentmentMoney?.currencyCode
+        || transactionJson?.data?.order?.totalPriceSet?.shopMoney?.currencyCode
         || parentTransaction.amountSet?.shopMoney?.currencyCode;
       const shopTotal = Number(transactionJson?.data?.order?.totalPriceSet?.shopMoney?.amount);
       const presentmentTotal = Number(transactionJson?.data?.order?.totalPriceSet?.presentmentMoney?.amount);
