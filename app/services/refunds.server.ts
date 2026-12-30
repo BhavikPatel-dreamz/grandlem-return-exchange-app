@@ -236,6 +236,48 @@ export async function issueRefund(
         amount: refundAmount.toFixed(2),
       }];
     }
+    const refundInput = {
+      orderId: rr.shopifyOrderId,
+      currency: refundCurrency,
+      note: note || "Return refund",
+      ...(rr.requestedResolution === "store_credit" ? { notify: true } : {}),
+      refundLineItems: preview.items.map((it) => {
+        const rrItem = rr.items.find((i) => i.id === it.returnItemId);
+        return {
+          lineItemId: rrItem?.shopifyLineItemId,
+          quantity: it.quantity,
+          restockType: "NO_RESTOCK",
+        };
+      }).filter((li) => li.lineItemId),
+      shipping: { fullRefund: false, amount: preview.shipping > 0 ? String(preview.shipping) : undefined },
+      ...(paymentTransactions ? { transactions: paymentTransactions } : {}),
+      ...(rr.requestedResolution === "store_credit"
+        ? {
+            transactions: [],
+            refundMethods: [
+              {
+                storeCreditRefund: {
+                  amount: {
+                    amount: finalAmount.toFixed(2),
+                    currencyCode: preview.currency,
+                  },
+                },
+              },
+            ],
+          }
+        : {}),
+    };
+    console.log("[refund-debug] RefundCreate payload", JSON.stringify({
+      shop,
+      returnRequestId,
+      orderId: rr.shopifyOrderId,
+      previewCurrency: preview.currency,
+      finalAmount,
+      refundAmount,
+      refundCurrency,
+      input: refundInput,
+    }, null, 2));
+
     const res = await admin.graphql(
       `#graphql
       mutation RefundCreate($input: RefundInput!) {
@@ -246,37 +288,7 @@ export async function issueRefund(
       }`,
       {
         variables: {
-          input: {
-            orderId: rr.shopifyOrderId,
-            currency: refundCurrency,
-            note: note || "Return refund",
-            ...(rr.requestedResolution === "store_credit" ? { notify: true } : {}),
-            refundLineItems: preview.items.map((it) => {
-              const rrItem = rr.items.find((i) => i.id === it.returnItemId);
-              return {
-                lineItemId: rrItem?.shopifyLineItemId,
-                quantity: it.quantity,
-                restockType: "NO_RESTOCK",
-              };
-            }).filter((li) => li.lineItemId),
-            shipping: { fullRefund: false, amount: preview.shipping > 0 ? String(preview.shipping) : undefined },
-            ...(paymentTransactions ? { transactions: paymentTransactions } : {}),
-            ...(rr.requestedResolution === "store_credit"
-              ? {
-                  transactions: [],
-                  refundMethods: [
-                    {
-                      storeCreditRefund: {
-                        amount: {
-                          amount: finalAmount.toFixed(2),
-                          currencyCode: preview.currency,
-                        },
-                      },
-                    },
-                  ],
-                }
-              : {}),
-          },
+          input: refundInput,
         },
       },
     );
