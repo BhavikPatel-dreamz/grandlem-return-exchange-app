@@ -210,6 +210,7 @@ export async function issueRefund(
         query OrderRefundTransactions($id: ID!) {
           order(id: $id) {
             currencyCode
+            shippingAddress { countryCodeV2 }
             totalPriceSet {
               shopMoney { amount currencyCode }
               presentmentMoney { amount currencyCode }
@@ -290,6 +291,9 @@ export async function issueRefund(
       shop,
       returnRequestId,
       orderId: rr.shopifyOrderId,
+      orderCurrency: transactionJson?.data?.order?.totalPriceSet?.shopMoney?.currencyCode,
+      orderCurrencyCode: transactionJson?.data?.order?.currencyCode,
+      orderCountryCode: transactionJson?.data?.order?.shippingAddress?.countryCodeV2,
       previewCurrency: preview.currency,
       finalAmount,
       refundAmount,
