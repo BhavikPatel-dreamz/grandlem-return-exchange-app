@@ -155,6 +155,11 @@ export async function issueRefund(
         `#graphql
         query OrderRefundTransactions($id: ID!) {
           order(id: $id) {
+            currencyCode
+            totalPriceSet {
+              shopMoney { amount currencyCode }
+              presentmentMoney { amount currencyCode }
+            }
             transactions {
               id
               kind
@@ -173,10 +178,22 @@ export async function issueRefund(
       );
       if (!parentTransaction) throw new Error("No successful payment transaction found for this order");
       const transactionCurrency = parentTransaction.amountSet?.shopMoney?.currencyCode;
+      const orderCurrency = transactionJson?.data?.order?.currencyCode;
+      const shopTotal = Number(transactionJson?.data?.order?.totalPriceSet?.shopMoney?.amount);
+      const presentmentTotal = Number(transactionJson?.data?.order?.totalPriceSet?.presentmentMoney?.amount);
+      const refundAmount = rr.type === "exchange"
+        && orderCurrency
+        && transactionCurrency
+        && orderCurrency !== transactionCurrency
+        && Number.isFinite(shopTotal)
+        && Number.isFinite(presentmentTotal)
+        && presentmentTotal > 0
+        ? Math.round(finalAmount * (shopTotal / presentmentTotal) * 100) / 100
+        : finalAmount;
       if (transactionCurrency) {
         await prisma.refundRecord.update({
           where: { id: refundRecord.id },
-          data: { currency: transactionCurrency },
+          data: { amount: refundAmount, currency: transactionCurrency },
         });
       }
       paymentTransactions = [{
@@ -184,7 +201,7 @@ export async function issueRefund(
         parentId: parentTransaction.id,
         kind: "REFUND",
         gateway: parentTransaction.gateway,
-        amount: finalAmount.toFixed(2),
+        amount: refundAmount.toFixed(2),
       }];
     }
     const res = await admin.graphql(
