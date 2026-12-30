@@ -406,7 +406,7 @@ export const action = async ({ request, params }: ActionFunctionArgs) => {
         ? " Return label emailed to the customer."
         : ` The return label email was not sent: ${labelEmail.error}.`;
       if (!result.required) {
-        return { ok: labelEmail.ok, intent, message: `${waiveDifference ? "Exchange approved without payment" : "No additional payment required"}. Replacement order created: ${result.orderId}.${labelNote}` };
+        return { ok: labelEmail.ok, intent, message: `${waiveDifference ? "Exchange approved; no payment required" : "No additional payment required"}. Replacement order created: ${result.orderId}.${labelNote}` };
       }
       return { ok: labelEmail.ok, intent, message: `Payment link created: ${result.invoiceUrl}.${labelNote}` };
     }
