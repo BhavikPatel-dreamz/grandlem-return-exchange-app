@@ -150,11 +150,18 @@ export async function issueRefund(
   try {
     const { admin } = await getAdmin(shop);
     let paymentTransactions: any[] | undefined;
+    let refundCurrency = preview.currency;
+    let refundAmount = finalAmount;
     if (rr.requestedResolution !== "store_credit" && finalAmount > 0) {
       const transactionResponse = await admin.graphql(
         `#graphql
         query OrderRefundTransactions($id: ID!) {
           order(id: $id) {
+            currencyCode
+            totalPriceSet {
+              shopMoney { amount currencyCode }
+              presentmentMoney { amount currencyCode }
+            }
             transactions {
               id
               kind
@@ -172,12 +179,30 @@ export async function issueRefund(
           ["SALE", "CAPTURE"].includes(transaction.kind) && transaction.status === "SUCCESS",
       );
       if (!parentTransaction) throw new Error("No successful payment transaction found for this order");
+      const transactionCurrency = parentTransaction.amountSet?.shopMoney?.currencyCode;
+      const orderCurrency = transactionJson?.data?.order?.currencyCode;
+      const shopTotal = Number(transactionJson?.data?.order?.totalPriceSet?.shopMoney?.amount);
+      const presentmentTotal = Number(transactionJson?.data?.order?.totalPriceSet?.presentmentMoney?.amount);
+      refundAmount = rr.type === "exchange"
+        && orderCurrency
+        && transactionCurrency
+        && orderCurrency !== transactionCurrency
+        && Number.isFinite(shopTotal)
+        && Number.isFinite(presentmentTotal)
+        && presentmentTotal > 0
+        ? Math.round(finalAmount * (shopTotal / presentmentTotal) * 100) / 100
+        : finalAmount;
+      refundCurrency = transactionCurrency || preview.currency;
+      await prisma.refundRecord.update({
+        where: { id: refundRecord.id },
+        data: { amount: refundAmount, currency: refundCurrency },
+      });
       paymentTransactions = [{
         orderId: rr.shopifyOrderId,
         parentId: parentTransaction.id,
         kind: "REFUND",
         gateway: parentTransaction.gateway,
-        amount: finalAmount.toFixed(2),
+        amount: refundAmount.toFixed(2),
       }];
     }
     const res = await admin.graphql(
@@ -192,7 +217,7 @@ export async function issueRefund(
         variables: {
           input: {
             orderId: rr.shopifyOrderId,
-            currency: preview.currency,
+            currency: refundCurrency,
             note: note || "Return refund",
             ...(rr.requestedResolution === "store_credit" ? { notify: true } : {}),
             refundLineItems: preview.items.map((it) => {
