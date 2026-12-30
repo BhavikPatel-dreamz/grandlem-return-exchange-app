@@ -67,17 +67,16 @@ export async function calculateRefundPreview(shop: string, returnRequestId: stri
   const order = json?.data?.order;
   if (!order) return null;
 
-  const presentmentCurrency = order.totalPriceSet?.presentmentMoney?.currencyCode;
-  const previewCurrency = presentmentCurrency || order.currencyCode
-    || order.totalPriceSet?.shopMoney?.currencyCode || "";
+  const previewCurrency = order.totalPriceSet?.shopMoney?.currencyCode
+    || order.currencyCode || "";
   const getPreviewAmount = (moneyBag: any): number => {
-    const presentment = moneyBag?.presentmentMoney;
     const shop = moneyBag?.shopMoney;
+    const presentment = moneyBag?.presentmentMoney;
     return Number(
-      (presentment?.currencyCode === previewCurrency ? presentment.amount : undefined)
-      ?? (shop?.currencyCode === previewCurrency ? shop.amount : undefined)
-      ?? presentment?.amount
+      (shop?.currencyCode === previewCurrency ? shop.amount : undefined)
       ?? shop?.amount
+      ?? (presentment?.currencyCode === previewCurrency ? presentment.amount : undefined)
+      ?? presentment?.amount
       ?? 0,
     );
   };
@@ -115,9 +114,20 @@ export async function calculateRefundPreview(shop: string, returnRequestId: stri
     ? Math.max(0, settings.storeCreditBonusPercent || 0)
     : 0;
   const storeCreditBonus = calculateStoreCreditBonus(subtotal, storeCreditBonusPercent);
-  const exchangeDifference = rr.type === "exchange"
+  let exchangeDifference = rr.type === "exchange"
     ? rr.items.reduce((sum, item) => sum + (Number(item.priceDifferenceStr) || 0), 0)
     : 0;
+  const presentmentTotal = Number(order.totalPriceSet?.presentmentMoney?.amount);
+  const shopTotal = Number(order.totalPriceSet?.shopMoney?.amount);
+  const presentmentCurrency = order.totalPriceSet?.presentmentMoney?.currencyCode;
+  if (rr.type === "exchange"
+    && presentmentCurrency
+    && presentmentCurrency !== previewCurrency
+    && Number.isFinite(shopTotal)
+    && Number.isFinite(presentmentTotal)
+    && presentmentTotal > 0) {
+    exchangeDifference = Math.round(exchangeDifference * (shopTotal / presentmentTotal) * 100) / 100;
+  }
   const total = rr.type === "exchange"
     ? Math.max(0, Math.round(-exchangeDifference * 100) / 100)
     : Math.max(0, Math.round((subtotal + shipping - returnFee + storeCreditBonus) * 100) / 100);
