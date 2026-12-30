@@ -531,6 +531,10 @@ export default function ReturnDetailPage() {
   const [showRejectForm, setShowRejectForm] = useState(false);
 
   const allPhotos = rr.items?.flatMap((it: any) => it.photos || []) || [];
+  const exchangeDifference = rr.type === "exchange"
+    ? (rr.items || []).reduce((total: number, item: any) => total + (Number(item.priceDifferenceStr) || 0), 0)
+    : 0;
+  const isRefundingExchange = exchangeDifference < 0;
   // A label attempt whose outcome is not known: a shipment may or may not exist.
   const labelUnconfirmed = Boolean(rr.label && (
     rr.label.status === "unknown"
@@ -1015,16 +1019,18 @@ export default function ReturnDetailPage() {
                     <span className="returbo-badge returbo-badge-yellow">Payment pending</span>
                   ) : (
                     <>
-                      <Form method="post">
-                        <input type="hidden" name="_action" value="exchange_payment_link" />
-                        <button type="submit" className="returbo-btn-secondary">
-                          Create payment link / approve exchange
-                        </button>
-                      </Form>
+                      {!isRefundingExchange && (
+                        <Form method="post">
+                          <input type="hidden" name="_action" value="exchange_payment_link" />
+                          <button type="submit" className="returbo-btn-secondary">
+                            Create payment link / approve exchange
+                          </button>
+                        </Form>
+                      )}
                       <Form method="post">
                         <input type="hidden" name="_action" value="exchange_approve_without_payment" />
                         <button type="submit" className="returbo-btn-secondary">
-                          Approve without payment
+                          {isRefundingExchange ? "Approve exchange" : "Approve without payment"}
                         </button>
                       </Form>
                     </>

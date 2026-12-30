@@ -149,6 +149,35 @@ export async function issueRefund(
 
   try {
     const { admin } = await getAdmin(shop);
+    let paymentTransactions: any[] | undefined;
+    if (rr.requestedResolution !== "store_credit" && finalAmount > 0) {
+      const transactionResponse = await admin.graphql(
+        `#graphql
+        query OrderRefundTransactions($id: ID!) {
+          order(id: $id) {
+            transactions {
+              id
+              kind
+              status
+              gateway
+            }
+          }
+        }`,
+        { variables: { id: rr.shopifyOrderId } },
+      );
+      const transactionJson: any = await transactionResponse.json();
+      const parentTransaction = transactionJson?.data?.order?.transactions?.find(
+        (transaction: any) =>
+          ["SALE", "CAPTURE"].includes(transaction.kind) && transaction.status === "SUCCESS",
+      );
+      if (!parentTransaction) throw new Error("No successful payment transaction found for this order");
+      paymentTransactions = [{
+        parentId: parentTransaction.id,
+        kind: "REFUND",
+        gateway: parentTransaction.gateway,
+        amount: finalAmount.toFixed(2),
+      }];
+    }
     const res = await admin.graphql(
       `#graphql
       mutation RefundCreate($input: RefundInput!) {
@@ -172,6 +201,7 @@ export async function issueRefund(
               };
             }).filter((li) => li.lineItemId),
             shipping: { fullRefund: false, amount: preview.shipping > 0 ? String(preview.shipping) : undefined },
+            ...(paymentTransactions ? { transactions: paymentTransactions } : {}),
             ...(rr.requestedResolution === "store_credit"
               ? {
                   transactions: [],
