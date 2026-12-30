@@ -185,4 +185,92 @@ describe("issueRefund", () => {
         data: { amount: 60.08, currency: "SEK" },
       }));
     });
+
+  it("converts an exchange refund from EUR to the parent transaction currency", async () => {
+    const request = {
+      id: "return-request-1",
+      shop: "example.myshopify.com",
+      shopifyOrderId: "gid://shopify/Order/1001",
+      orderNumber: "1001",
+      customerEmail: null,
+      type: "exchange",
+      requestedResolution: "refund",
+      returnFeeAmount: 0,
+      items: [{
+        id: "return-item-1",
+        shopifyLineItemId: "gid://shopify/LineItem/2001",
+        title: "Test item",
+        quantity: 1,
+        returnedQuantity: 1,
+        priceDifferenceStr: "-60.08",
+        inspection: null,
+      }],
+      refunds: [],
+    };
+    mocks.prisma.returnRequest.findFirst.mockResolvedValue(request);
+    mocks.graphql.mockReset();
+    mocks.graphql
+      .mockResolvedValueOnce({
+        json: async () => ({
+          data: {
+            order: {
+              currencyCode: "EUR",
+              totalPriceSet: {
+                shopMoney: { amount: "999.00", currencyCode: "SEK" },
+                presentmentMoney: { amount: "89.08", currencyCode: "EUR" },
+              },
+              totalShippingPriceSet: {
+                shopMoney: { amount: "0.00", currencyCode: "SEK" },
+                presentmentMoney: { amount: "0.00", currencyCode: "EUR" },
+              },
+              lineItems: {
+                edges: [{ node: {
+                  id: "gid://shopify/LineItem/2001",
+                  quantity: 1,
+                  discountedUnitPriceSet: {
+                    shopMoney: { amount: "999.00", currencyCode: "SEK" },
+                    presentmentMoney: { amount: "89.08", currencyCode: "EUR" },
+                  },
+                  title: "Test item",
+                } }],
+              },
+            },
+          },
+        }),
+      })
+      .mockResolvedValueOnce({
+        json: async () => ({
+          data: {
+            order: {
+              totalPriceSet: {
+                shopMoney: { amount: "999.00", currencyCode: "SEK" },
+                presentmentMoney: { amount: "89.08", currencyCode: "EUR" },
+              },
+              transactions: [{
+                id: "gid://shopify/OrderTransaction/1",
+                kind: "SALE",
+                status: "SUCCESS",
+                gateway: "shopify_payments",
+                amountSet: { shopMoney: { currencyCode: "SEK" } },
+              }],
+            },
+          },
+        }),
+      })
+      .mockResolvedValueOnce({
+        json: async () => ({
+          data: { refundCreate: { refund: { id: "gid://shopify/Refund/3003" }, userErrors: [] } },
+        }),
+      });
+
+    const result = await issueRefund("example.myshopify.com", "return-request-1");
+
+    expect(result).toMatchObject({ ok: true, amount: 673.78 });
+    const [, options] = mocks.graphql.mock.calls[2] as [string, { variables: { input: Record<string, any> } }];
+    expect(options.variables.input.currency).toBe("SEK");
+    expect(options.variables.input.transactions[0].amount).toBe("673.78");
+    expect(mocks.prisma.refundRecord.update).toHaveBeenCalledWith(expect.objectContaining({
+      data: { amount: 673.78, currency: "SEK" },
+    }));
+  });
 });

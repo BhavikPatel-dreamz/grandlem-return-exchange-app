@@ -1320,7 +1320,7 @@ export default function ReturnDetailPage() {
                 <div style={{ display: "grid", gridTemplateColumns: "1fr 2fr", gap: 10, marginBottom: 12 }}>
                   <div>
                     <label htmlFor="refundAmount" style={{ display: "block", fontSize: 12, color: "#4b5563", marginBottom: 4 }}>
-                      Amount (blank = full)
+                      Amount ({refundPreview?.currency || ""}; blank = full)
                     </label>
                     <input
                       id="refundAmount"
