@@ -38,7 +38,7 @@ export async function calculateRefundPreview(shop: string, returnRequestId: stri
     query OrderForRefund($id: ID!) {
       order(id: $id) {
         currencyCode
-        totalPriceSet { shopMoney { amount } }
+        totalPriceSet { shopMoney { amount currencyCode } }
         totalShippingPriceSet { shopMoney { amount } }
         lineItems(first: 100) {
           edges {
@@ -100,7 +100,7 @@ export async function calculateRefundPreview(shop: string, returnRequestId: stri
     : Math.max(0, Math.round((subtotal + shipping - returnFee + storeCreditBonus) * 100) / 100);
 
   return {
-    currency: order.currencyCode,
+    currency: order.totalPriceSet?.shopMoney?.currencyCode || order.currencyCode,
     items,
     subtotal: Math.round(subtotal * 100) / 100,
     shipping: Math.round(shipping * 100) / 100,
