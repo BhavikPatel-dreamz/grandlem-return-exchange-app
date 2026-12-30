@@ -67,18 +67,17 @@ export async function calculateRefundPreview(shop: string, returnRequestId: stri
   const order = json?.data?.order;
   if (!order) return null;
 
-  // Exchange differences and Shopify refund transactions use the shop currency.
-  // Do not prefer presentment currency here (for example EUR on a SEK order).
-  const previewCurrency = order.totalPriceSet?.shopMoney?.currencyCode
-    || order.currencyCode || "";
+  const presentmentCurrency = order.totalPriceSet?.presentmentMoney?.currencyCode;
+  const previewCurrency = presentmentCurrency || order.currencyCode
+    || order.totalPriceSet?.shopMoney?.currencyCode || "";
   const getPreviewAmount = (moneyBag: any): number => {
-    const shop = moneyBag?.shopMoney;
     const presentment = moneyBag?.presentmentMoney;
+    const shop = moneyBag?.shopMoney;
     return Number(
-      (shop?.currencyCode === previewCurrency ? shop.amount : undefined)
-      ?? shop?.amount
-      ?? (presentment?.currencyCode === previewCurrency ? presentment.amount : undefined)
+      (presentment?.currencyCode === previewCurrency ? presentment.amount : undefined)
+      ?? (shop?.currencyCode === previewCurrency ? shop.amount : undefined)
       ?? presentment?.amount
+      ?? shop?.amount
       ?? 0,
     );
   };
