@@ -228,6 +228,11 @@ export async function issueRefund(
         { variables: { id: rr.shopifyOrderId } },
       );
       transactionJson = await transactionResponse.json();
+      console.log("[refund-debug] Full order payload", JSON.stringify(
+        transactionJson?.data?.order,
+        null,
+        2,
+      ));
       const parentTransaction = transactionJson?.data?.order?.transactions?.find(
         (transaction: any) =>
           ["SALE", "CAPTURE"].includes(transaction.kind) && transaction.status === "SUCCESS",
