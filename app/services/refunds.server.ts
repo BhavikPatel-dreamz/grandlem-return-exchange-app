@@ -100,7 +100,7 @@ export async function calculateRefundPreview(shop: string, returnRequestId: stri
     : Math.max(0, Math.round((subtotal + shipping - returnFee + storeCreditBonus) * 100) / 100);
 
   return {
-    currency: order.totalPriceSet?.shopMoney?.currencyCode || order.currencyCode,
+    currency: order.totalPriceSet?.shopMoney?.currencyCode || "",
     items,
     subtotal: Math.round(subtotal * 100) / 100,
     shipping: Math.round(shipping * 100) / 100,
@@ -155,11 +155,17 @@ export async function issueRefund(
         `#graphql
         query OrderRefundTransactions($id: ID!) {
           order(id: $id) {
+            currencyCode
+            totalPriceSet {
+              shopMoney { amount currencyCode }
+              presentmentMoney { amount currencyCode }
+            }
             transactions {
               id
               kind
               status
               gateway
+              amountSet { shopMoney { currencyCode } }
             }
           }
         }`,
@@ -171,12 +177,31 @@ export async function issueRefund(
           ["SALE", "CAPTURE"].includes(transaction.kind) && transaction.status === "SUCCESS",
       );
       if (!parentTransaction) throw new Error("No successful payment transaction found for this order");
+      const transactionCurrency = parentTransaction.amountSet?.shopMoney?.currencyCode;
+      const orderCurrency = transactionJson?.data?.order?.currencyCode;
+      const shopTotal = Number(transactionJson?.data?.order?.totalPriceSet?.shopMoney?.amount);
+      const presentmentTotal = Number(transactionJson?.data?.order?.totalPriceSet?.presentmentMoney?.amount);
+      const refundAmount = rr.type === "exchange"
+        && orderCurrency
+        && transactionCurrency
+        && orderCurrency !== transactionCurrency
+        && Number.isFinite(shopTotal)
+        && Number.isFinite(presentmentTotal)
+        && presentmentTotal > 0
+        ? Math.round(finalAmount * (shopTotal / presentmentTotal) * 100) / 100
+        : finalAmount;
+      if (transactionCurrency) {
+        await prisma.refundRecord.update({
+          where: { id: refundRecord.id },
+          data: { amount: refundAmount, currency: transactionCurrency },
+        });
+      }
       paymentTransactions = [{
         orderId: rr.shopifyOrderId,
         parentId: parentTransaction.id,
         kind: "REFUND",
         gateway: parentTransaction.gateway,
-        amount: finalAmount.toFixed(2),
+        amount: refundAmount.toFixed(2),
       }];
     }
     const res = await admin.graphql(
