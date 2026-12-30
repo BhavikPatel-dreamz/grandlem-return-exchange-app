@@ -149,29 +149,35 @@ export async function issueRefund(
 
   try {
     const { admin } = await getAdmin(shop);
-    const paymentRes = await admin.graphql(
-      `#graphql
-      query OrderPaymentTransactions($id: ID!) {
-        order(id: $id) {
-          transactions(first: 20) {
-            id
-            kind
-            status
-            gateway
+    let paymentTransactions: any[] | undefined;
+    if (rr.requestedResolution !== "store_credit" && finalAmount > 0) {
+      const transactionResponse = await admin.graphql(
+        `#graphql
+        query OrderRefundTransactions($id: ID!) {
+          order(id: $id) {
+            transactions {
+              id
+              kind
+              status
+              gateway
+            }
           }
-        }
-      }`,
-      { variables: { id: rr.shopifyOrderId } },
-    );
-    const paymentJson: any = await paymentRes.json();
-    const paymentTransaction = paymentJson?.data?.order?.transactions
-      ?.find((transaction: any) =>
-        (transaction.kind === "CAPTURE" || transaction.kind === "SALE") &&
-        transaction.status === "SUCCESS" &&
-        transaction.gateway,
+        }`,
+        { variables: { id: rr.shopifyOrderId } },
       );
-    if (!paymentTransaction) throw new Error("No successful payment transaction found for this order");
-
+      const transactionJson: any = await transactionResponse.json();
+      const parentTransaction = transactionJson?.data?.order?.transactions?.find(
+        (transaction: any) =>
+          ["SALE", "CAPTURE"].includes(transaction.kind) && transaction.status === "SUCCESS",
+      );
+      if (!parentTransaction) throw new Error("No successful payment transaction found for this order");
+      paymentTransactions = [{
+        parentId: parentTransaction.id,
+        kind: "REFUND",
+        gateway: parentTransaction.gateway,
+        amount: finalAmount.toFixed(2),
+      }];
+    }
     const res = await admin.graphql(
       `#graphql
       mutation RefundCreate($input: RefundInput!) {
@@ -195,6 +201,7 @@ export async function issueRefund(
               };
             }).filter((li) => li.lineItemId),
             shipping: { fullRefund: false, amount: preview.shipping > 0 ? String(preview.shipping) : undefined },
+            ...(paymentTransactions ? { transactions: paymentTransactions } : {}),
             ...(rr.requestedResolution === "store_credit"
               ? {
                   transactions: [],
