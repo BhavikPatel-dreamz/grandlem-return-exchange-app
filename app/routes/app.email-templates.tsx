@@ -244,7 +244,7 @@ export const action = async ({ request }: ActionFunctionArgs) => {
 };
 
 const EVENT_OPTIONS = [
-  "received", "approved", "approved_with_invoice", "approved_without_invoice", "exchange_approved", "rejected", "payment_required", "refund_issued",
+  "received", "approved", "approved_with_invoice", "approved_without_invoice", "exchange_approved", "replacement_order_created", "rejected", "payment_required", "refund_issued",
   "item_received", "replacement_sent", "store_credit_issued", "withdrawal",
 ];
 
@@ -664,6 +664,8 @@ function generateSampleEmailHtml(body: string, data: any): string {
     invoiceLink: "https://grandlemar.com/return-commercial-invoice.html",
     tracking_link: "https://grandlemar.com/tracking/123456",
     trackingLink: "https://grandlemar.com/tracking/123456",
+    order_link: "https://grandlemar.com/account/orders/1063",
+    orderLink: "https://grandlemar.com/account/orders/1063",
     refundAmount: "€190.00",
     returnFee: "€10.00",
     refundSummary: "Refund amount: €190.00 (items €200.00 minus return shipping fee €10.00)",

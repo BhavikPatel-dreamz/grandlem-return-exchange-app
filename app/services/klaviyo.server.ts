@@ -11,6 +11,7 @@ const KLAVIYO_EVENTS: Record<string, string> = {
   refund_issued: "Grandlem Refund Issued",
   payment_required: "Grandlem Exchange Payment Required",
   exchange_approved: "Grandlem Exchange Approved",
+  replacement_order_created: "Grandlem Replacement Order Created",
 };
 
 /** Klaviyo saved-template IDs used by this store's return/exchange flows. */
@@ -138,6 +139,7 @@ function eventProperties(vars: EmailVars): Record<string, string | number> {
   const invoiceUrl = stringValue(vars.invoiceLink ?? vars.invoice_link ?? vars.invoice_url);
   const trackingUrl = stringValue(vars.trackingLink ?? vars.tracking_link ?? vars.tracking_url);
   const paymentUrl = stringValue(vars.paymentLink ?? vars.payment_link ?? vars.payment_url);
+  const orderUrl = stringValue(vars.orderLink ?? vars.order_link ?? vars.order_url);
   const amount = vars.amount ?? vars.refundAmount ?? vars.refund_amount;
   const refundAmount = vars.refundAmount ?? vars.refund_amount ?? vars.amount;
   const givenName = stringValue(vars.first_name) || firstName(customerName);
@@ -165,6 +167,9 @@ function eventProperties(vars: EmailVars): Record<string, string | number> {
     payment_url: paymentUrl,
     payment_link: paymentUrl,
     paymentLink: paymentUrl,
+    order_url: orderUrl,
+    order_link: orderUrl,
+    orderLink: orderUrl,
     reason: stringValue(vars.reason),
     amount: typeof amount === "number" ? amount : stringValue(amount),
     refund_amount: typeof refundAmount === "number" ? refundAmount : stringValue(refundAmount),

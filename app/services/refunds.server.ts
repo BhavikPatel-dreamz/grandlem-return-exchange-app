@@ -342,7 +342,7 @@ export async function issueRefund(
 
     if (rr.customerEmail) {
       await sendEventEmail(shop, "refund_issued", "en", rr.customerEmail, {
-        customerName: rr.customerEmail,
+        customerName: rr.customerName || rr.customerEmail,
         orderNumber: rr.orderNumber,
         amount: finalAmount.toFixed(2),
       }).catch(() => null);

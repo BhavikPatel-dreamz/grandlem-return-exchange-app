@@ -1,6 +1,7 @@
 import type { ActionFunctionArgs } from "react-router";
 import { authenticate } from "../shopify.server";
 import prisma from "../db.server";
+import { sendEventEmail } from "../services/email.server";
 
 export const action = async ({ request }: ActionFunctionArgs) => {
   const { shop, payload } = await authenticate.webhook(request);
@@ -18,7 +19,7 @@ export const action = async ({ request }: ActionFunctionArgs) => {
     return new Response(null, { status: 500 });
   }
 
-  await prisma.returnRequest.updateMany({
+  const updated = await prisma.returnRequest.updateMany({
     where: {
       id: returnRequestId,
       shop,
@@ -32,6 +33,17 @@ export const action = async ({ request }: ActionFunctionArgs) => {
       finalResolution: "EXCHANGE",
     },
   });
+
+  if (updated.count > 0 && payload.email) {
+    const customerName = [payload.customer?.first_name, payload.customer?.last_name]
+      .filter(Boolean)
+      .join(" ") || payload.shipping_address?.name || "customer";
+    await sendEventEmail(shop, "replacement_order_created", "en", String(payload.email), {
+      customerName,
+      orderNumber: payload.name || (payload.order_number ? `#${payload.order_number}` : "replacement order"),
+      orderLink: payload.order_status_url || "",
+    }).catch((error) => console.error("[Exchange replacement email] Failed", error));
+  }
 
   return new Response(null, { status: 200 });
 };
