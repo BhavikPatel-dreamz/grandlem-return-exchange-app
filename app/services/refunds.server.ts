@@ -46,6 +46,14 @@ export async function calculateRefundPreview(shop: string, returnRequestId: stri
           shopMoney { amount currencyCode }
           presentmentMoney { amount currencyCode }
         }
+        transactions {
+          kind
+          status
+          amountSet {
+            shopMoney { amount currencyCode }
+            presentmentMoney { amount currencyCode }
+          }
+        }
         lineItems(first: 100) {
           edges {
             node {
@@ -67,14 +75,18 @@ export async function calculateRefundPreview(shop: string, returnRequestId: stri
   const order = json?.data?.order;
   if (!order) return null;
 
-  const previewCurrency = order.totalPriceSet?.shopMoney?.currencyCode
+  const paymentTransaction = order.transactions?.find((transaction: any) =>
+    ["SALE", "CAPTURE"].includes(transaction.kind) && transaction.status === "SUCCESS",
+  );
+  const previewCurrency = paymentTransaction?.amountSet?.shopMoney?.currencyCode
+    || order.totalPriceSet?.shopMoney?.currencyCode
     || order.currencyCode || "";
   const getPreviewAmount = (moneyBag: any): number => {
     const shop = moneyBag?.shopMoney;
     const presentment = moneyBag?.presentmentMoney;
     return Number(
       (shop?.currencyCode === previewCurrency ? shop.amount : undefined)
-      ?? shop?.amount
+      ?? (shop?.currencyCode ? undefined : shop?.amount)
       ?? (presentment?.currencyCode === previewCurrency ? presentment.amount : undefined)
       ?? presentment?.amount
       ?? 0,
@@ -151,6 +163,13 @@ export async function issueRefund(
   amountOverride?: number,
   note?: string,
 ): Promise<{ ok: boolean; error?: string; refundId?: string; amount?: number }> {
+  console.log("[refund-debug] issueRefund called", JSON.stringify({
+    shop,
+    returnRequestId,
+    amountOverride,
+    note,
+  }));
+
   const rr = await prisma.returnRequest.findFirst({
     where: { id: returnRequestId, shop },
     include: { items: { include: { inspection: true } }, refunds: true },
