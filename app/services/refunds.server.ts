@@ -204,6 +204,7 @@ export async function issueRefund(
     let paymentTransactions: any[] | undefined;
     let refundCurrency = preview.currency;
     let refundAmount = finalAmount;
+    let transactionJson: any = null;
     if (rr.requestedResolution !== "store_credit" && finalAmount > 0) {
       const transactionResponse = await admin.graphql(
         `#graphql
@@ -226,7 +227,7 @@ export async function issueRefund(
         }`,
         { variables: { id: rr.shopifyOrderId } },
       );
-      const transactionJson: any = await transactionResponse.json();
+      transactionJson = await transactionResponse.json();
       const parentTransaction = transactionJson?.data?.order?.transactions?.find(
         (transaction: any) =>
           ["SALE", "CAPTURE"].includes(transaction.kind) && transaction.status === "SUCCESS",
