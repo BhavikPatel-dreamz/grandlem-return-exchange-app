@@ -168,8 +168,8 @@ const ORDER_QUERY = `#graphql
           createdAt
           displayFulfillmentStatus
           currencyCode
-          totalPriceSet { shopMoney { amount } }
-          totalShippingPriceSet { shopMoney { amount } }
+          totalPriceSet { shopMoney { amount currencyCode } }
+          totalShippingPriceSet { shopMoney { amount currencyCode } }
           shippingAddress { name countryCodeV2 }
           fulfillmentOrders(first: 10) {
             edges {
@@ -373,7 +373,7 @@ async function validateOrderNode(
       fulfillmentStatus,
       lineItems,
       market: node.shippingAddress?.countryCodeV2 ?? null,
-      currencyCode: node.currencyCode ?? null,
+      currencyCode: node.totalPriceSet?.shopMoney?.currencyCode || node.currencyCode || null,
       totalPrice: moneyAmount(node.totalPriceSet),
       shippingPrice: moneyAmount(node.totalShippingPriceSet),
       fulfillmentLocationId,
@@ -413,8 +413,8 @@ const ORDER_BY_ID_QUERY = `#graphql
       createdAt
       displayFulfillmentStatus
       currencyCode
-      totalPriceSet { shopMoney { amount } }
-      totalShippingPriceSet { shopMoney { amount } }
+      totalPriceSet { shopMoney { amount currencyCode } }
+      totalShippingPriceSet { shopMoney { amount currencyCode } }
       shippingAddress { name countryCodeV2 }
       lineItems(first: 50) {
         edges {
@@ -600,7 +600,7 @@ export async function lookupAndValidateOrderBasic(
       fulfillmentStatus,
       lineItems,
       market: node.shippingAddress?.countryCodeV2 ?? null,
-      currencyCode: node.currencyCode ?? null,
+      currencyCode: node.totalPriceSet?.shopMoney?.currencyCode || node.currencyCode || null,
       totalPrice: moneyAmount(node.totalPriceSet),
       shippingPrice: moneyAmount(node.totalShippingPriceSet),
     },
@@ -662,7 +662,7 @@ export async function lookupOrderForCustomerBasic(
       fulfillmentStatus,
       lineItems,
       market: node.shippingAddress?.countryCodeV2 ?? null,
-      currencyCode: node.currencyCode ?? null,
+      currencyCode: node.totalPriceSet?.shopMoney?.currencyCode || node.currencyCode || null,
       totalPrice: moneyAmount(node.totalPriceSet),
       shippingPrice: moneyAmount(node.totalShippingPriceSet),
     },
